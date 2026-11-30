@@ -11,6 +11,7 @@ public class Projectile : MonoBehaviour
     private Vector2 startPosition;
 
     private bool initialized;
+    private bool hasHit;
 
     public void Initialize(float damage, float speed, float range, Vector2 direction)
     {
@@ -25,7 +26,7 @@ public class Projectile : MonoBehaviour
 
     private void Update()
     {
-        if (!initialized)
+        if (!initialized || hasHit)
             return;
 
         transform.position += (Vector3)(direction * speed * Time.deltaTime);
@@ -43,8 +44,25 @@ public class Projectile : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.CompareTag("Enemy"))
+        if (hasHit)
+            return;
+
+        if (other.CompareTag("Enemy") || other.transform.root.CompareTag("Enemy"))
         {
+            hasHit = true;
+
+            EnemyHealth enemyHealth = other.GetComponentInParent<EnemyHealth>();
+
+            if (enemyHealth != null)
+            {
+                enemyHealth.TakeDamage(damage);
+            }
+
+            Destroy(gameObject);
+        }
+        else if (other.CompareTag("Wall") || other.transform.root.CompareTag("Wall"))
+        {
+            hasHit = true;
             Destroy(gameObject);
         }
     }
