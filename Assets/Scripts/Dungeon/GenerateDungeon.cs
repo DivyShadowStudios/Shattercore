@@ -1,6 +1,7 @@
-
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro;
 
 public class GenerateDungeon : MonoBehaviour
 {
@@ -15,6 +16,7 @@ public class GenerateDungeon : MonoBehaviour
 
     [Header("Generation")]
     [SerializeField] private int roomCount = 10;
+    [SerializeField] private int roomsAddedPerFloor = 1;
     [SerializeField] private int generationAttemptsPerRoom = 100;
 
     [Header("Dimensions")]
@@ -25,10 +27,21 @@ public class GenerateDungeon : MonoBehaviour
     [Header("Player")]
     [SerializeField] private Transform player;
 
+    [Header("Portal")]
+    [SerializeField] private GameObject portalPrefab;
+    [SerializeField] private float specialRoomEnemyDetectionRadius = 4f;
+    [SerializeField] private float specialRoomCheckInterval = 0.5f;
+
+    [Header("Floor Types")]
+    [SerializeField] private int minibossFloorInterval = 5;
+    [SerializeField] private int bossFloorInterval = 10;
+
+    [Header("UI")]
+    [SerializeField] private TMP_Text floorText;
+
     [Header("Generation")]
     [SerializeField] private bool generateOnStart = true;
 
-    // Distance between room centres
     private float RoomSpacing => roomSize + hallwayLength;
 
     private readonly List<Vector2Int> roomPositions = new();
@@ -43,6 +56,9 @@ public class GenerateDungeon : MonoBehaviour
     private Vector2Int startPosition = Vector2Int.zero;
     private Vector2Int finalPosition;
 
+    private GameObject spawnedPortal;
+    private Coroutine specialPortalRoutine;
+
     public Vector2 SpawnPosition { get; private set; }
     public IReadOnlyList<Vector2Int> RoomPositions => roomPositions;
     public IReadOnlyCollection<Vector2Int> CorridorPositions => corridorPositions;
@@ -51,10 +67,21 @@ public class GenerateDungeon : MonoBehaviour
     public Vector2Int FinalPosition => finalPosition;
     public bool IsGenerated { get; private set; }
 
-    public Vector2 GetMapWorldPosition(Vector2Int gridPosition)
-    {
-        return GetWorldPosition(gridPosition);
-    }
+    public int CurrentFloor { get; private set; } = 1;
+
+    public float EnemyMultiplier => 1f + (CurrentFloor - 1) * 0.15f;
+    public float RewardMultiplier => 1f + (CurrentFloor - 1) * 0.25f;
+
+    public bool IsMinibossFloor =>
+        minibossFloorInterval > 0 &&
+        CurrentFloor % minibossFloorInterval == 0 &&
+        CurrentFloor % bossFloorInterval != 0;
+
+    public bool IsBossFloor =>
+        bossFloorInterval > 0 &&
+        CurrentFloor % bossFloorInterval == 0;
+
+    public bool IsSpecialFloor => IsMinibossFloor || IsBossFloor;
 
     private readonly Vector2Int[] directions =
     {
@@ -73,6 +100,13 @@ public class GenerateDungeon : MonoBehaviour
     public void GenerateNewDungeon()
     {
         IsGenerated = false;
+
+        if (specialPortalRoutine != null)
+        {
+            StopCoroutine(specialPortalRoutine);
+            specialPortalRoutine = null;
+        }
+
         ClearDungeon();
 
         if (!CheckPrefabs())
@@ -86,9 +120,11 @@ public class GenerateDungeon : MonoBehaviour
 
         startPosition = Vector2Int.zero;
 
+        int targetRoomCount = roomCount + (CurrentFloor - 1) * roomsAddedPerFloor;
+
         AddRoom(startPosition);
 
-        for (int i = 1; i < roomCount; i++)
+        for (int i = 1; i < targetRoomCount; i++)
         {
             TryCreateRoom();
         }
@@ -103,9 +139,19 @@ public class GenerateDungeon : MonoBehaviour
 
         TeleportPlayer(SpawnPosition);
 
+        UpdateFloorUI();
+
+        SpawnFloorPortal();
+
         IsGenerated = true;
 
-        Debug.Log("Dungeon generated. Rooms: " + roomPositions.Count);
+        Debug.Log("Floor " + CurrentFloor + " generated. Rooms: " + roomPositions.Count);
+    }
+
+    public void NextFloor()
+    {
+        CurrentFloor++;
+        GenerateNewDungeon();
     }
 
     private bool CheckPrefabs()
@@ -117,6 +163,12 @@ public class GenerateDungeon : MonoBehaviour
             hallwayVerticalPrefab == null)
         {
             Debug.LogError("One or more dungeon prefabs are missing");
+            return false;
+        }
+
+        if (portalPrefab == null)
+        {
+            Debug.LogError("Portal prefab is missing");
             return false;
         }
 
@@ -228,14 +280,9 @@ public class GenerateDungeon : MonoBehaviour
     {
         foreach (Vector2Int corridorPosition in corridorPositions)
         {
-            Vector2Int parentA = corridorPosition + Vector2Int.up;
-            Vector2Int parentB = corridorPosition + Vector2Int.down;
-
-            bool vertical = roomPositions.Contains(parentA * 2) ||
-                           roomPositions.Contains(parentB * 2);
-
-            bool horizontal = corridorPosition.x != 0 &&
-                             corridorPosition.x % 2 != 0;
+            bool horizontal =
+                corridorPosition.x != 0 &&
+                corridorPosition.x % 2 != 0;
 
             if (corridorPosition.y != 0 &&
                 corridorPosition.y % 2 != 0)
@@ -279,6 +326,83 @@ public class GenerateDungeon : MonoBehaviour
         }
     }
 
+    private void SpawnFloorPortal()
+    {
+        Vector2 finalRoomWorldPosition = GetWorldPosition(finalPosition);
+
+        if (!IsSpecialFloor)
+        {
+            SpawnPortal(finalRoomWorldPosition);
+            return;
+        }
+
+        specialPortalRoutine = StartCoroutine(WaitForSpecialRoomClear(finalRoomWorldPosition));
+    }
+
+    private IEnumerator WaitForSpecialRoomClear(Vector2 finalRoomWorldPosition)
+    {
+        bool playerEnteredFinalRoom = false;
+        bool enemiesWereDetected = false;
+
+        while (!playerEnteredFinalRoom)
+        {
+            if (player != null &&
+                Vector2.Distance(player.position, finalRoomWorldPosition) <= specialRoomEnemyDetectionRadius)
+            {
+                playerEnteredFinalRoom = true;
+            }
+
+            yield return new WaitForSeconds(specialRoomCheckInterval);
+        }
+
+        while (!enemiesWereDetected)
+        {
+            if (CountEnemiesNear(finalRoomWorldPosition) > 0)
+                enemiesWereDetected = true;
+
+            yield return new WaitForSeconds(specialRoomCheckInterval);
+        }
+
+        while (CountEnemiesNear(finalRoomWorldPosition) > 0)
+        {
+            yield return new WaitForSeconds(specialRoomCheckInterval);
+        }
+
+        SpawnPortal(finalRoomWorldPosition);
+
+        specialPortalRoutine = null;
+    }
+
+    private int CountEnemiesNear(Vector2 position)
+    {
+        EnemyHealth[] enemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+
+        int count = 0;
+
+        foreach (EnemyHealth enemy in enemies)
+        {
+            if (enemy == null)
+                continue;
+
+            if (Vector2.Distance(enemy.transform.position, position) <= specialRoomEnemyDetectionRadius)
+                count++;
+        }
+
+        return count;
+    }
+
+    private void SpawnPortal(Vector2 position)
+    {
+        if (spawnedPortal != null)
+            Destroy(spawnedPortal);
+
+        spawnedPortal = Instantiate(portalPrefab, position, Quaternion.identity, transform);
+
+        spawnedPortal.transform.localScale = Vector3.one * roomSize;
+
+        generatedObjects.Add(spawnedPortal);
+    }
+
     private Vector2 GetWorldPosition(Vector2Int gridPosition)
     {
         float gridSpacing = RoomSpacing / 2f;
@@ -297,6 +421,7 @@ public class GenerateDungeon : MonoBehaviour
         {
             rb.position = position;
             rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
         }
         else
         {
@@ -313,10 +438,25 @@ public class GenerateDungeon : MonoBehaviour
         }
 
         generatedObjects.Clear();
+        spawnedPortal = null;
+    }
+
+    private void UpdateFloorUI()
+    {
+        if (floorText != null)
+        {
+            floorText.text = "FLOOR " + CurrentFloor;
+            floorText.transform.position = SpawnPosition + new Vector2(0f, 0.5f);
+        }
     }
 
     public Vector2 GetSpawnPosition()
     {
         return SpawnPosition;
+    }
+
+    public Vector2 GetMapWorldPosition(Vector2Int gridPosition)
+    {
+        return GetWorldPosition(gridPosition);
     }
 }
