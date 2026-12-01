@@ -7,11 +7,19 @@ public class PlayerController : MonoBehaviour
 {
     [Header("Movement")]
     [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float acceleration = 20f;
+    [SerializeField] private float deceleration = 25f;
+
+    [Header("Rotation")]
+    [SerializeField] private float rotationSpeed = 720f;
 
     [Header("Dash")]
     [SerializeField] private float dashSpeed = 15f;
-    [SerializeField] private float dashDuration = 0.15f;
+    [SerializeField] private float dashDuration = 0.2f;
     [SerializeField] private float dashCooldown = 1f;
+
+    [Header("Dash Protection")]
+    [SerializeField] private bool invincibleDuringDash = true;
 
     [Header("Dash Visuals")]
     [SerializeField] private GameObject afterimagePrefab;
@@ -24,9 +32,17 @@ public class PlayerController : MonoBehaviour
 
     private Vector2 movement;
     private Vector2 dashDirection;
+    private Vector2 currentVelocity;
+
+    private float targetRotation;
+    private float dashTimer;
+    private float dashCooldownTimer;
 
     private bool isDashing;
-    private bool canDash = true;
+
+    public bool IsDashing => isDashing;
+    public bool IsDashInvincible => isDashing && invincibleDuringDash;
+    public bool CanDash => dashCooldownTimer <= 0f && !isDashing;
 
     private void Awake()
     {
@@ -40,20 +56,24 @@ public class PlayerController : MonoBehaviour
     private void Update()
     {
         HandleMovementInput();
-        AimAtMouse();
+        CalculateAim();
         HandleDashInput();
+
+        if (dashCooldownTimer > 0f)
+            dashCooldownTimer -= Time.deltaTime;
     }
 
     private void FixedUpdate()
     {
+        HandleRotation();
+
         if (isDashing)
         {
-            rb.linearVelocity = dashDirection * dashSpeed;
+            HandleDashMovement();
+            return;
         }
-        else
-        {
-            rb.linearVelocity = movement * moveSpeed;
-        }
+
+        HandleNormalMovement();
     }
 
     private void HandleMovementInput()
@@ -67,7 +87,20 @@ public class PlayerController : MonoBehaviour
         movement = movement.normalized;
     }
 
-    private void AimAtMouse()
+    private void HandleNormalMovement()
+    {
+        Vector2 targetVelocity = movement * moveSpeed;
+
+        float rate = movement.sqrMagnitude > 0f
+            ? acceleration
+            : deceleration;
+
+        currentVelocity = Vector2.MoveTowards(currentVelocity, targetVelocity, rate * Time.fixedDeltaTime);
+
+        rb.linearVelocity = currentVelocity;
+    }
+
+    private void CalculateAim()
     {
         if (Camera.main == null)
             return;
@@ -75,66 +108,103 @@ public class PlayerController : MonoBehaviour
         Vector3 mousePosition =
             Camera.main.ScreenToWorldPoint(Input.mousePosition);
 
-        Vector2 direction = mousePosition - transform.position;
+        Vector2 direction = (Vector2)mousePosition - rb.position;
 
         if (direction.sqrMagnitude < 0.001f)
             return;
 
         float angle = Mathf.Atan2(direction.y, direction.x)
-                     * Mathf.Rad2Deg;
+                    * Mathf.Rad2Deg;
 
-        transform.rotation = Quaternion.Euler(0f, 0f, angle - 90f);
+        targetRotation = angle - 90f;
+    }
+
+    private void HandleRotation()
+    {
+        float currentRotation = rb.rotation;
+
+        float newRotation = Mathf.MoveTowardsAngle(currentRotation, targetRotation, rotationSpeed * Time.fixedDeltaTime);
+
+        rb.MoveRotation(newRotation);
     }
 
     private void HandleDashInput()
     {
-        if (Input.GetKeyDown(KeyCode.Space) && canDash)
+        if (Input.GetKeyDown(KeyCode.Space) && CanDash)
         {
-            StartCoroutine(Dash());
+            StartDash();
         }
     }
 
-    private IEnumerator Dash()
+    private void StartDash()
     {
-        canDash = false;
-        isDashing = true;
-        StartCoroutine(SpawnAfterimages());
-
         dashDirection = movement;
 
-        // If standing still, dash toward the mouse
         if (dashDirection.sqrMagnitude < 0.01f)
         {
-            Vector3 mousePosition =
-                Camera.main.ScreenToWorldPoint(Input.mousePosition);
+            if (Camera.main != null)
+            {
+                Vector3 mousePosition =
+                    Camera.main.ScreenToWorldPoint(Input.mousePosition);
 
-            dashDirection = (mousePosition - transform.position).normalized;
+                dashDirection =
+                    ((Vector2)mousePosition - rb.position).normalized;
+            }
         }
 
+        if (dashDirection.sqrMagnitude < 0.01f)
+            dashDirection = Vector2.up;
+
+        dashDirection.Normalize();
+
+        isDashing = true;
+        dashTimer = dashDuration;
+        dashCooldownTimer = dashCooldown;
+
+        currentVelocity = Vector2.zero;
+
+        rb.angularVelocity = 0f;
         rb.linearVelocity = dashDirection * dashSpeed;
 
-        yield return new WaitForSeconds(dashDuration);
+        StartCoroutine(SpawnAfterimages());
+    }
 
+    private void HandleDashMovement()
+    {
+        rb.linearVelocity = dashDirection * dashSpeed;
+
+        dashTimer -= Time.fixedDeltaTime;
+
+        if (dashTimer <= 0f)
+            StopDash();
+    }
+
+    private void StopDash()
+    {
         isDashing = false;
 
         rb.linearVelocity = Vector2.zero;
+        currentVelocity = Vector2.zero;
+        dashDirection = Vector2.zero;
 
-        yield return new WaitForSeconds(dashCooldown);
-
-        canDash = true;
+        rb.angularVelocity = 0f;
     }
 
     private IEnumerator SpawnAfterimages()
     {
         while (isDashing)
         {
-            GameObject image = Instantiate(afterimagePrefab, transform.position, transform.rotation);
-
-            DashAfterimage afterimage = image.GetComponent<DashAfterimage>();
-
-            if (afterimage != null)
+            if (afterimagePrefab != null && spriteRenderer != null)
             {
-                afterimage.Initialize(spriteRenderer.sprite, afterimageColor);
+                GameObject image = Instantiate(afterimagePrefab, transform.position, transform.rotation);
+
+                DashAfterimage afterimage =
+                    image.GetComponent<DashAfterimage>();
+
+                if (afterimage != null)
+                {
+                    afterimage.Initialize(spriteRenderer.sprite, afterimageColor);
+                }
             }
 
             yield return new WaitForSeconds(afterimageInterval);
