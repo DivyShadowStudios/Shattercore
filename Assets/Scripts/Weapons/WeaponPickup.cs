@@ -6,13 +6,35 @@ public class WeaponPickup : MonoBehaviour
     [Header("Weapon")]
     [SerializeField] private WeaponData weaponData;
 
+    private int savedAmmo;
     private bool playerInRange;
     private PlayerWeapon playerWeapon;
 
+    private SpriteRenderer spriteRenderer;
+
     private void Awake()
     {
-        SpriteRenderer spriteRenderer = GetComponent<SpriteRenderer>();
+        spriteRenderer = GetComponent<SpriteRenderer>();
+        UpdateSprite();
+    }
 
+    public void Initialize(WeaponData newWeapon)
+    {
+        Initialize(newWeapon, newWeapon != null
+            ? newWeapon.magazineSize
+            : 0);
+    }
+
+    public void Initialize(WeaponData newWeapon, int ammo)
+    {
+        weaponData = newWeapon;
+        savedAmmo = ammo;
+
+        UpdateSprite();
+    }
+
+    private void UpdateSprite()
+    {
         if (spriteRenderer != null && weaponData != null)
         {
             spriteRenderer.sprite = weaponData.weaponSprite;
@@ -26,7 +48,7 @@ public class WeaponPickup : MonoBehaviour
 
         if (Input.GetKeyDown(KeyCode.E))
         {
-            if (playerWeapon.TryPickupWeapon(weaponData))
+            if (playerWeapon.TryPickupWeapon(weaponData, savedAmmo))
             {
                 Destroy(gameObject);
             }
