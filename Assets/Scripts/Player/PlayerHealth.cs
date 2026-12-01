@@ -23,6 +23,11 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(float damage)
     {
+        PlayerController player = GetComponent<PlayerController>();
+
+        if (player != null && player.IsDashInvincible)
+            return;
+            
         if (Time.time < lastDamageTime + invulnerabilityDuration)
             return;
 
