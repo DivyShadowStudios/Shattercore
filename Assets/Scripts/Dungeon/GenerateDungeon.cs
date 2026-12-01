@@ -44,6 +44,17 @@ public class GenerateDungeon : MonoBehaviour
     private Vector2Int finalPosition;
 
     public Vector2 SpawnPosition { get; private set; }
+    public IReadOnlyList<Vector2Int> RoomPositions => roomPositions;
+    public IReadOnlyCollection<Vector2Int> CorridorPositions => corridorPositions;
+
+    public Vector2Int StartPosition => startPosition;
+    public Vector2Int FinalPosition => finalPosition;
+    public bool IsGenerated { get; private set; }
+
+    public Vector2 GetMapWorldPosition(Vector2Int gridPosition)
+    {
+        return GetWorldPosition(gridPosition);
+    }
 
     private readonly Vector2Int[] directions =
     {
@@ -61,6 +72,7 @@ public class GenerateDungeon : MonoBehaviour
 
     public void GenerateNewDungeon()
     {
+        IsGenerated = false;
         ClearDungeon();
 
         if (!CheckPrefabs())
@@ -90,6 +102,8 @@ public class GenerateDungeon : MonoBehaviour
         SpawnPosition = GetWorldPosition(startPosition);
 
         TeleportPlayer(SpawnPosition);
+
+        IsGenerated = true;
 
         Debug.Log("Dungeon generated. Rooms: " + roomPositions.Count);
     }
