@@ -12,6 +12,8 @@ public class Minimap : MonoBehaviour
 
     [Header("Map Settings")]
     [SerializeField] private float cellSize = 12f;
+    [SerializeField] private float panelPadding = 10f;
+    [SerializeField] private float shrinkStep = 0.05f;
 
     [Header("Colors")]
     [SerializeField] private Color roomColor = Color.white;
@@ -22,12 +24,18 @@ public class Minimap : MonoBehaviour
 
     private RectTransform playerMarker;
 
+    private float mapScale = 1f;
+    private Vector2 mapCenter;
+
+    private int displayedFloor = -1;
+    private bool isBuilding;
+
     private void Start()
     {
-        StartCoroutine(WaitForDungeon());
+        StartCoroutine(Initialize());
     }
 
-    private IEnumerator WaitForDungeon()
+    private IEnumerator Initialize()
     {
         if (dungeon == null)
             dungeon = FindObjectOfType<GenerateDungeon>();
@@ -52,11 +60,35 @@ public class Minimap : MonoBehaviour
             yield break;
         }
 
-        // Wait for dungeon generation to finish.
         while (!dungeon.IsGenerated)
             yield return null;
 
         BuildMap();
+    }
+
+    private void Update()
+    {
+        if (dungeon == null || mapRoot == null)
+            return;
+
+        if (dungeon.CurrentFloor != displayedFloor && dungeon.IsGenerated && !isBuilding)
+        {
+            StartCoroutine(RefreshMap());
+        }
+
+        UpdatePlayerMarker();
+    }
+
+    private IEnumerator RefreshMap()
+    {
+        isBuilding = true;
+
+        while (!dungeon.IsGenerated)
+            yield return null;
+
+        BuildMap();
+
+        isBuilding = false;
     }
 
     private void BuildMap()
@@ -66,8 +98,46 @@ public class Minimap : MonoBehaviour
         List<Vector2Int> rooms = new List<Vector2Int>(dungeon.RoomPositions);
         List<Vector2Int> corridors = new List<Vector2Int>(dungeon.CorridorPositions);
 
+        if (rooms.Count == 0)
+            return;
+
+        List<Vector2Int> allPositions = new List<Vector2Int>(rooms);
+        allPositions.AddRange(corridors);
+
+        Vector2 min = allPositions[0];
+        Vector2 max = allPositions[0];
+
+        foreach (Vector2Int position in allPositions)
+        {
+            min = Vector2.Min(min, position);
+            max = Vector2.Max(max, position);
+        }
+
+        mapCenter = (min + max) / 2f;
+
+        float mapWidth = (max.x - min.x + 1) * cellSize;
+        float mapHeight = (max.y - min.y + 1) * cellSize;
+
+        float availableWidth = mapRoot.rect.width - panelPadding * 2f;
+        float availableHeight = mapRoot.rect.height - panelPadding * 2f;
+
+        mapScale = 1f;
+
+        while (mapWidth * mapScale > availableWidth ||
+               mapHeight * mapScale > availableHeight)
+        {
+            mapScale -= shrinkStep;
+
+            if (mapScale <= 0.05f)
+            {
+                mapScale = 0.05f;
+                break;
+            }
+        }
+
         Debug.Log("Minimap building. Rooms: " + rooms.Count +
-                  " Corridors: " + corridors.Count);
+                  " Corridors: " + corridors.Count +
+                  " Scale: " + mapScale);
 
         foreach (Vector2Int position in corridors)
         {
@@ -89,15 +159,13 @@ public class Minimap : MonoBehaviour
 
         CreatePlayerMarker();
         UpdatePlayerMarker();
+
+        displayedFloor = dungeon.CurrentFloor;
     }
 
     private void CreateTile(Vector2Int gridPosition, Color color)
     {
-        GameObject tile = new GameObject(
-            "MapTile_" + gridPosition,
-            typeof(RectTransform),
-            typeof(Image)
-        );
+        GameObject tile = new GameObject("MapTile_" + gridPosition, typeof(RectTransform), typeof(Image));
 
         tile.transform.SetParent(mapRoot, false);
 
@@ -107,23 +175,16 @@ public class Minimap : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
 
-        rect.sizeDelta = Vector2.one * cellSize;
+        rect.sizeDelta = Vector2.one * cellSize * mapScale;
 
-        rect.anchoredPosition = new Vector2(
-            gridPosition.x * cellSize,
-            gridPosition.y * cellSize
-        );
+        rect.anchoredPosition = GetMapPosition(gridPosition);
 
         tile.GetComponent<Image>().color = color;
     }
 
     private void CreatePlayerMarker()
     {
-        GameObject marker = new GameObject(
-            "PlayerMarker",
-            typeof(RectTransform),
-            typeof(Image)
-        );
+        GameObject marker = new GameObject("PlayerMarker", typeof(RectTransform), typeof(Image));
 
         marker.transform.SetParent(mapRoot, false);
 
@@ -133,16 +194,16 @@ public class Minimap : MonoBehaviour
         playerMarker.anchorMax = new Vector2(0.5f, 0.5f);
         playerMarker.pivot = new Vector2(0.5f, 0.5f);
 
-        playerMarker.sizeDelta = Vector2.one * cellSize * 0.7f;
+        playerMarker.sizeDelta = Vector2.one * cellSize * 0.7f * mapScale;
 
         marker.GetComponent<Image>().color = playerColor;
 
         marker.transform.SetAsLastSibling();
     }
 
-    private void Update()
+    private Vector2 GetMapPosition(Vector2 gridPosition)
     {
-        UpdatePlayerMarker();
+        return (gridPosition - mapCenter) * cellSize * mapScale;
     }
 
     private void UpdatePlayerMarker()
@@ -150,21 +211,21 @@ public class Minimap : MonoBehaviour
         if (playerMarker == null || player == null || dungeon == null)
             return;
 
-        float spacing = Vector2.Distance(
-            dungeon.GetMapWorldPosition(Vector2Int.zero),
-            dungeon.GetMapWorldPosition(Vector2Int.right)
-        );
+        float spacing = Vector2.Distance(dungeon.GetMapWorldPosition(Vector2Int.zero), dungeon.GetMapWorldPosition(Vector2Int.right));
 
         if (spacing <= 0f)
             return;
 
         Vector2 gridPosition = (Vector2)player.position / spacing;
 
-        playerMarker.anchoredPosition = gridPosition * cellSize;
+        playerMarker.anchoredPosition = GetMapPosition(gridPosition);
     }
 
     private void ClearMap()
     {
+        if (mapRoot == null)
+            return;
+
         for (int i = mapRoot.childCount - 1; i >= 0; i--)
         {
             Destroy(mapRoot.GetChild(i).gameObject);
