@@ -1,4 +1,4 @@
-
+using System.Collections;
 using UnityEngine;
 
 public class EnemySpawner : MonoBehaviour
@@ -10,6 +10,11 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private int minEnemies = 2;
     [SerializeField] private int maxEnemies = 4;
     [SerializeField] private float spawnRadius = 0.35f;
+
+    [Header("Spawn Effect")]
+    [SerializeField] private GameObject spawnEffectPrefab;
+    [SerializeField] private float spawnDelay = 0.8f;
+    [SerializeField] private float spawnInterval = 0.15f;
 
     private bool hasSpawned;
     private RoomController roomController;
@@ -41,36 +46,65 @@ public class EnemySpawner : MonoBehaviour
 
         int enemyCount = Random.Range(minEnemies, maxEnemies + 1);
 
+        StartCoroutine(SpawnEnemiesRoutine(enemyCount));
+    }
+
+    private IEnumerator SpawnEnemiesRoutine(int enemyCount)
+    {
+        int successfulSpawns = 0;
+
         for (int i = 0; i < enemyCount; i++)
         {
-            SpawnEnemy();
+            GameObject prefab = enemyPrefabs[Random.Range(0, enemyPrefabs.Length)];
+
+            if (prefab == null)
+                continue;
+
+            Vector2 randomOffset = Random.insideUnitCircle * spawnRadius;
+            Vector3 spawnPosition = transform.position + (Vector3)randomOffset;
+
+            Color spawnColor = Color.white;
+
+            EnemySpawnSettings settings = prefab.GetComponent<EnemySpawnSettings>();
+
+            if (settings != null)
+                spawnColor = settings.SpawnColor;
+
+            if (spawnEffectPrefab != null)
+            {
+                GameObject effectObject = Instantiate(spawnEffectPrefab, spawnPosition, Quaternion.identity);
+
+                EnemySpawnEffect effect = effectObject.GetComponent<EnemySpawnEffect>();
+
+                if (effect != null)
+                {
+                    effect.Play(spawnColor);
+                }
+                else
+                {
+                    Destroy(effectObject, spawnDelay);
+                }
+            }
+
+            yield return new WaitForSeconds(spawnDelay);
+
+            GameObject enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
+
+            SpawnedEnemyCount++;
+            successfulSpawns++;
+
+            roomController.RegisterEnemy(enemy);
+
+            if (spawnInterval > 0f && i < enemyCount - 1)
+                yield return new WaitForSeconds(spawnInterval);
         }
 
-        // If no valid enemies were spawned, clear the room.
-        if (SpawnedEnemyCount == 0)
+        if (successfulSpawns == 0)
         {
             roomController.EnemiesCleared();
         }
 
         Debug.Log($"EnemySpawner spawned {SpawnedEnemyCount} enemies.");
-    }
-
-    private void SpawnEnemy()
-    {
-        GameObject prefab = enemyPrefabs[Random.Range(0, enemyPrefabs.Length)];
-
-        if (prefab == null)
-            return;
-
-        Vector2 randomOffset = Random.insideUnitCircle * spawnRadius;
-
-        Vector3 spawnPosition = transform.position + (Vector3)randomOffset;
-
-        GameObject enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
-
-        SpawnedEnemyCount++;
-
-        roomController.RegisterEnemy(enemy);
     }
 
     public void ResetSpawner()
