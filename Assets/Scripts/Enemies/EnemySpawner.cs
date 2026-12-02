@@ -1,3 +1,4 @@
+
 using System.Collections;
 using UnityEngine;
 
@@ -35,6 +36,13 @@ public class EnemySpawner : MonoBehaviour
     {
         if (hasSpawned || roomController == null || roomController.roomCleared)
             return;
+
+        if (roomController.isChestRoom)
+        {
+            hasSpawned = true;
+            Debug.Log("Chest room detected. Normal spawning skipped.");
+            return;
+        }
 
         if (enemyPrefabs == null || enemyPrefabs.Length == 0)
         {
@@ -77,13 +85,9 @@ public class EnemySpawner : MonoBehaviour
                 EnemySpawnEffect effect = effectObject.GetComponent<EnemySpawnEffect>();
 
                 if (effect != null)
-                {
                     effect.Play(spawnColor);
-                }
                 else
-                {
                     Destroy(effectObject, spawnDelay);
-                }
             }
 
             yield return new WaitForSeconds(spawnDelay);
@@ -100,9 +104,7 @@ public class EnemySpawner : MonoBehaviour
         }
 
         if (successfulSpawns == 0)
-        {
             roomController.EnemiesCleared();
-        }
 
         Debug.Log($"EnemySpawner spawned {SpawnedEnemyCount} enemies.");
     }
