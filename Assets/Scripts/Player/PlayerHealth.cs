@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class PlayerHealth : MonoBehaviour
@@ -9,12 +10,17 @@ public class PlayerHealth : MonoBehaviour
     [Header("Damage")]
     [SerializeField] private float invulnerabilityDuration = 0.5f;
 
+    [Header("Upgrade Modifiers")]
+    [SerializeField, Range(0f, 0.9f)]
+    private float damageReduction = 0f;
+
     private float currentHealth;
     private float lastDamageTime = -Mathf.Infinity;
 
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
     public bool HasPinkHealth => currentHealth > 100f;
+    public float DamageReduction => damageReduction;
 
     private void Awake()
     {
@@ -27,7 +33,7 @@ public class PlayerHealth : MonoBehaviour
 
         if (player != null && player.IsDashInvincible)
             return;
-            
+
         if (Time.time < lastDamageTime + invulnerabilityDuration)
             return;
 
@@ -36,7 +42,8 @@ public class PlayerHealth : MonoBehaviour
 
         lastDamageTime = Time.time;
 
-        float actualDamage = HasPinkHealth ? 20f : 10f;
+        float baseDamage = HasPinkHealth ? 20f : 10f;
+        float actualDamage = baseDamage * (1f - damageReduction);
 
         currentHealth = Mathf.Max(currentHealth - actualDamage, 0f);
 
@@ -59,6 +66,26 @@ public class PlayerHealth : MonoBehaviour
     public void CollectHealthUpgrade()
     {
         Heal(20f);
+    }
+
+    public void AddDefense(float amount)
+    {
+        damageReduction = Mathf.Clamp(damageReduction + amount, 0f, 0.9f);
+
+        Debug.Log($"Damage reduction increased to {damageReduction * 100f}%");
+    }
+
+    public void CollectHeartOfRenewal()
+    {
+        if (currentHealth <= 0f)
+            return;
+
+        if (currentHealth >= 160f)
+            currentHealth = Mathf.Min(currentHealth + 20f, maxHealth);
+        else
+            currentHealth = Mathf.Min(160f, maxHealth);
+
+        Debug.Log($"Heart of Renewal collected! HP: {currentHealth}/{maxHealth}");
     }
 
     private void Die()
