@@ -1,4 +1,3 @@
-
 using System.Collections;
 using UnityEngine;
 
@@ -11,6 +10,9 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float deceleration = 18f;
     [SerializeField] private float turnAcceleration = 30f;
 
+    [Header("Movement Upgrades")]
+    [SerializeField] private float moveSpeedMultiplier = 1f;
+
     [Header("Rotation")]
     [SerializeField] private float rotationSpeed = 900f;
 
@@ -20,6 +22,9 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float dashCooldown = 0.8f;
     [SerializeField] private float dashSteering = 5f;
     [SerializeField] private float dashExitMomentum = 0.65f;
+
+    [Header("Dash Upgrades")]
+    [SerializeField] private float dashLengthMultiplier = 1f;
 
     [Header("Dash Protection")]
     [SerializeField] private bool invincibleDuringDash = true;
@@ -47,16 +52,23 @@ public class PlayerController : MonoBehaviour
     public bool IsDashInvincible => isDashing && invincibleDuringDash;
     public bool CanDash => dashCooldownTimer <= 0f && !isDashing;
 
+    public float MoveSpeedMultiplier => moveSpeedMultiplier;
+    public float DashLengthMultiplier => dashLengthMultiplier;
+
     private void Awake()
     {
-        if (!rb) rb = GetComponent<Rigidbody2D>();
-        if (!spriteRenderer) spriteRenderer = GetComponent<SpriteRenderer>();
+        if (!rb)
+            rb = GetComponent<Rigidbody2D>();
+
+        if (!spriteRenderer)
+            spriteRenderer = GetComponent<SpriteRenderer>();
     }
 
     private void Update()
     {
         movement.x = Input.GetAxisRaw("Horizontal");
         movement.y = Input.GetAxisRaw("Vertical");
+
         movement = Vector2.ClampMagnitude(movement, 1f);
 
         CalculateAim();
@@ -65,6 +77,7 @@ public class PlayerController : MonoBehaviour
             StartDash();
 
         dashCooldownTimer -= Time.deltaTime;
+
         if (dashCooldownTimer < 0f)
             dashCooldownTimer = 0f;
     }
@@ -81,7 +94,7 @@ public class PlayerController : MonoBehaviour
 
     private void HandleNormalMovement()
     {
-        Vector2 targetVelocity = movement * moveSpeed;
+        Vector2 targetVelocity = movement * moveSpeed * moveSpeedMultiplier;
 
         float rate = movement.sqrMagnitude > 0.01f
             ? acceleration
@@ -94,12 +107,15 @@ public class PlayerController : MonoBehaviour
 
     private void CalculateAim()
     {
-        if (!Camera.main) return;
+        if (!Camera.main)
+            return;
 
         Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+
         Vector2 direction = (Vector2)mousePosition - rb.position;
 
-        if (direction.sqrMagnitude < 0.001f) return;
+        if (direction.sqrMagnitude < 0.001f)
+            return;
 
         targetRotation = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f;
     }
@@ -118,6 +134,7 @@ public class PlayerController : MonoBehaviour
         if (dashDirection.sqrMagnitude < 0.01f && Camera.main)
         {
             Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+
             dashDirection = ((Vector2)mousePosition - rb.position).normalized;
         }
 
@@ -127,10 +144,12 @@ public class PlayerController : MonoBehaviour
         dashDirection.Normalize();
 
         isDashing = true;
-        dashTimer = dashDuration;
+
+        dashTimer = dashDuration * dashLengthMultiplier;
         dashCooldownTimer = dashCooldown;
 
         currentVelocity = dashDirection * dashSpeed;
+
         rb.linearVelocity = currentVelocity;
         rb.angularVelocity = 0f;
 
@@ -157,6 +176,7 @@ public class PlayerController : MonoBehaviour
         isDashing = false;
 
         currentVelocity = rb.linearVelocity * dashExitMomentum;
+
         rb.linearVelocity = currentVelocity;
 
         dashDirection = Vector2.zero;
@@ -179,5 +199,32 @@ public class PlayerController : MonoBehaviour
 
             yield return new WaitForSeconds(afterimageInterval);
         }
+    }
+
+    private float GetUpgradeMultiplier(float value)
+    {
+        if (value <= 0f)
+            return 1f;
+
+        return value < 1f ? 1f + value : value;
+    }
+
+    public void AddSpeedUpgrade(float value)
+    {
+        moveSpeedMultiplier *= GetUpgradeMultiplier(value);
+
+        Debug.Log("Speed upgrade collected! Movement speed: " + moveSpeedMultiplier + "x");
+    }
+
+    public void AddMoveSpeedMultiplier(float value)
+    {
+        AddSpeedUpgrade(value);
+    }
+
+    public void AddDashLengthMultiplier(float value)
+    {
+        dashLengthMultiplier *= GetUpgradeMultiplier(value);
+
+        Debug.Log("Dash length multiplier: " + dashLengthMultiplier);
     }
 }
