@@ -1,3 +1,4 @@
+
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -18,6 +19,11 @@ public class GenerateDungeon : MonoBehaviour
     [SerializeField] private int roomCount = 10;
     [SerializeField] private int roomsAddedPerFloor = 1;
     [SerializeField] private int generationAttemptsPerRoom = 100;
+    [SerializeField] private bool generateOnStart = true;
+
+    [Header("Chest Rooms")]
+    [Range(0.10f, 0.15f)]
+    [SerializeField] private float chestRoomChance = 0.12f;
 
     [Header("Dimensions")]
     [SerializeField] private float roomSize = 1f;
@@ -39,9 +45,6 @@ public class GenerateDungeon : MonoBehaviour
     [Header("UI")]
     [SerializeField] private TMP_Text floorText;
 
-    [Header("Generation")]
-    [SerializeField] private bool generateOnStart = true;
-
     private float RoomSpacing => roomSize + hallwayLength;
 
     private readonly List<Vector2Int> roomPositions = new();
@@ -62,11 +65,9 @@ public class GenerateDungeon : MonoBehaviour
     public Vector2 SpawnPosition { get; private set; }
     public IReadOnlyList<Vector2Int> RoomPositions => roomPositions;
     public IReadOnlyCollection<Vector2Int> CorridorPositions => corridorPositions;
-
     public Vector2Int StartPosition => startPosition;
     public Vector2Int FinalPosition => finalPosition;
     public bool IsGenerated { get; private set; }
-
     public int CurrentFloor { get; private set; } = 1;
 
     public float EnemyMultiplier => 1f + (CurrentFloor - 1) * 0.15f;
@@ -101,12 +102,7 @@ public class GenerateDungeon : MonoBehaviour
     {
         IsGenerated = false;
 
-        if (specialPortalRoutine != null)
-        {
-            StopCoroutine(specialPortalRoutine);
-            specialPortalRoutine = null;
-        }
-
+        StopSpecialPortalRoutine();
         ClearDungeon();
 
         if (!CheckPrefabs())
@@ -119,15 +115,14 @@ public class GenerateDungeon : MonoBehaviour
         roomConnections.Clear();
 
         startPosition = Vector2Int.zero;
+        finalPosition = startPosition;
 
-        int targetRoomCount = roomCount + (CurrentFloor - 1) * roomsAddedPerFloor;
+        int targetRoomCount = Mathf.Max(1, roomCount + (CurrentFloor - 1) * roomsAddedPerFloor);
 
         AddRoom(startPosition);
 
         for (int i = 1; i < targetRoomCount; i++)
-        {
             TryCreateRoom();
-        }
 
         FindFinalRoom();
 
@@ -138,9 +133,7 @@ public class GenerateDungeon : MonoBehaviour
         SpawnPosition = GetWorldPosition(startPosition);
 
         TeleportPlayer(SpawnPosition);
-
         UpdateFloorUI();
-
         SpawnFloorPortal();
 
         IsGenerated = true;
@@ -156,26 +149,23 @@ public class GenerateDungeon : MonoBehaviour
 
     private bool CheckPrefabs()
     {
-        if (roomPrefab == null ||
-            startRoomPrefab == null ||
-            finalRoomPrefab == null ||
-            hallwayHorizontalPrefab == null ||
-            hallwayVerticalPrefab == null)
+        if (roomPrefab == null || startRoomPrefab == null || finalRoomPrefab == null || hallwayHorizontalPrefab == null || hallwayVerticalPrefab == null || portalPrefab == null)
         {
-            Debug.LogError("One or more dungeon prefabs are missing");
-            return false;
-        }
-
-        if (portalPrefab == null)
-        {
-            Debug.LogError("Portal prefab is missing");
+            Debug.LogError("GenerateDungeon: One or more prefabs are missing!");
             return false;
         }
 
         return true;
     }
 
-    private void TryCreateRoom()
+    private void AddRoom(Vector2Int position)
+    {
+        roomPositions.Add(position);
+        occupiedPositions.Add(position);
+        roomConnections.Add(position, new HashSet<Vector2Int>());
+    }
+
+    private bool TryCreateRoom()
     {
         for (int attempt = 0; attempt < generationAttemptsPerRoom; attempt++)
         {
@@ -185,16 +175,11 @@ public class GenerateDungeon : MonoBehaviour
             Vector2Int direction =
                 directions[Random.Range(0, directions.Length)];
 
-            Vector2Int newPosition =
-                parentPosition + direction * 2;
+            Vector2Int newPosition = parentPosition + direction * 2;
+            Vector2Int corridorPosition = parentPosition + direction;
 
-            Vector2Int corridorPosition =
-                parentPosition + direction;
-
-            if (occupiedPositions.Contains(newPosition))
-                continue;
-
-            if (occupiedPositions.Contains(corridorPosition))
+            if (occupiedPositions.Contains(newPosition) ||
+                occupiedPositions.Contains(corridorPosition))
                 continue;
 
             AddRoom(newPosition);
@@ -203,24 +188,16 @@ public class GenerateDungeon : MonoBehaviour
             roomConnections[parentPosition].Add(newPosition);
             roomConnections[newPosition].Add(parentPosition);
 
-            return;
+            return true;
         }
 
         Debug.LogWarning("Could not create another room.");
-    }
-
-    private void AddRoom(Vector2Int position)
-    {
-        roomPositions.Add(position);
-        occupiedPositions.Add(position);
-
-        roomConnections.Add(position, new HashSet<Vector2Int>());
+        return false;
     }
 
     private void FindFinalRoom()
     {
         finalPosition = startPosition;
-
         int greatestDistance = -1;
 
         foreach (Vector2Int position in roomPositions)
@@ -244,14 +221,19 @@ public class GenerateDungeon : MonoBehaviour
     {
         foreach (Vector2Int position in roomPositions)
         {
-            GameObject prefab;
+            bool isStart = position == startPosition;
+            bool isFinal = position == finalPosition;
 
-            if (position == startPosition)
-                prefab = startRoomPrefab;
-            else if (position == finalPosition)
-                prefab = finalRoomPrefab;
-            else
-                prefab = roomPrefab;
+            GameObject prefab = isStart
+                ? startRoomPrefab
+                : isFinal
+                    ? finalRoomPrefab
+                    : roomPrefab;
+
+            bool shouldBeChestRoom =
+                !isStart &&
+                !isFinal &&
+                Random.value < chestRoomChance;
 
             GameObject room = Instantiate(prefab, GetWorldPosition(position), Quaternion.identity, transform);
 
@@ -264,15 +246,28 @@ public class GenerateDungeon : MonoBehaviour
 
             if (controller == null)
             {
-                Debug.LogError("RoomController missing on " + room.name);
+                Debug.LogError("RoomController missing on " + room.name, room);
                 continue;
             }
 
-            if (position == startPosition)
+            if (isStart)
                 controller.SetStartingRoom();
 
-            if (position == finalPosition)
+            if (isFinal)
                 controller.SetFinalRoom();
+
+            if (shouldBeChestRoom)
+            {
+                controller.SetChestRoom();
+
+                if (room.GetComponentInChildren<ChestRoomSpawner>() == null)
+                    Debug.LogWarning("ChestRoomSpawner missing on " + room.name);
+
+                if (room.GetComponentInChildren<ChestRoomController>() == null)
+                    Debug.LogWarning("ChestRoomController missing on " + room.name);
+
+                Debug.Log("Generated Chest Room at: " + position);
+            }
         }
     }
 
@@ -286,9 +281,7 @@ public class GenerateDungeon : MonoBehaviour
 
             if (corridorPosition.y != 0 &&
                 corridorPosition.y % 2 != 0)
-            {
                 horizontal = false;
-            }
 
             GameObject prefab = horizontal
                 ? hallwayHorizontalPrefab
@@ -311,7 +304,9 @@ public class GenerateDungeon : MonoBehaviour
             if (!spawnedRooms.TryGetValue(position, out GameObject room))
                 continue;
 
-            if (!roomConnections.TryGetValue(position, out HashSet<Vector2Int> connections))
+            if (!roomConnections.TryGetValue(
+                position,
+                out HashSet<Vector2Int> connections))
                 continue;
 
             bool north = connections.Contains(position + Vector2Int.up * 2);
@@ -342,18 +337,22 @@ public class GenerateDungeon : MonoBehaviour
     private IEnumerator WaitForSpecialRoomClear(Vector2 finalRoomWorldPosition)
     {
         bool playerEnteredFinalRoom = false;
-        bool enemiesWereDetected = false;
 
         while (!playerEnteredFinalRoom)
         {
             if (player != null &&
-                Vector2.Distance(player.position, finalRoomWorldPosition) <= specialRoomEnemyDetectionRadius)
+                Vector2.Distance(
+                    player.position,
+                    finalRoomWorldPosition
+                ) <= specialRoomEnemyDetectionRadius)
             {
                 playerEnteredFinalRoom = true;
             }
 
             yield return new WaitForSeconds(specialRoomCheckInterval);
         }
+
+        bool enemiesWereDetected = false;
 
         while (!enemiesWereDetected)
         {
@@ -364,18 +363,16 @@ public class GenerateDungeon : MonoBehaviour
         }
 
         while (CountEnemiesNear(finalRoomWorldPosition) > 0)
-        {
             yield return new WaitForSeconds(specialRoomCheckInterval);
-        }
 
         SpawnPortal(finalRoomWorldPosition);
-
         specialPortalRoutine = null;
     }
 
     private int CountEnemiesNear(Vector2 position)
     {
-        EnemyHealth[] enemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+        EnemyHealth[] enemies =
+            FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
 
         int count = 0;
 
@@ -393,14 +390,42 @@ public class GenerateDungeon : MonoBehaviour
 
     private void SpawnPortal(Vector2 position)
     {
+        if (portalPrefab == null)
+        {
+            Debug.LogError("Cannot spawn portal: Portal prefab is missing!");
+            return;
+        }
+
         if (spawnedPortal != null)
+        {
             Destroy(spawnedPortal);
+            spawnedPortal = null;
+        }
 
-        spawnedPortal = Instantiate(portalPrefab, position, Quaternion.identity, transform);
+        spawnedPortal = Instantiate(portalPrefab, position, Quaternion.identity);
 
+        if (spawnedPortal == null)
+        {
+            Debug.LogError("Portal instantiation failed!");
+            return;
+        }
+
+        spawnedPortal.transform.position = position;
         spawnedPortal.transform.localScale = Vector3.one * roomSize;
+        spawnedPortal.SetActive(true);
 
         generatedObjects.Add(spawnedPortal);
+
+        Debug.Log("Portal spawned at: " + spawnedPortal.transform.position);
+    }
+
+    private void StopSpecialPortalRoutine()
+    {
+        if (specialPortalRoutine == null)
+            return;
+
+        StopCoroutine(specialPortalRoutine);
+        specialPortalRoutine = null;
     }
 
     private Vector2 GetWorldPosition(Vector2Int gridPosition)
@@ -431,6 +456,8 @@ public class GenerateDungeon : MonoBehaviour
 
     public void ClearDungeon()
     {
+        StopSpecialPortalRoutine();
+
         for (int i = generatedObjects.Count - 1; i >= 0; i--)
         {
             if (generatedObjects[i] != null)
@@ -443,11 +470,12 @@ public class GenerateDungeon : MonoBehaviour
 
     private void UpdateFloorUI()
     {
-        if (floorText != null)
-        {
-            floorText.text = "FLOOR " + CurrentFloor;
-            floorText.transform.position = SpawnPosition + new Vector2(0f, 0.5f);
-        }
+        if (floorText == null)
+            return;
+
+        floorText.text = "FLOOR " + CurrentFloor;
+        floorText.transform.position =
+            SpawnPosition + new Vector2(0f, 0.5f);
     }
 
     public Vector2 GetSpawnPosition()
