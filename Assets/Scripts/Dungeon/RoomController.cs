@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class RoomController : MonoBehaviour
@@ -18,10 +17,16 @@ public class RoomController : MonoBehaviour
     [Header("Room State")]
     public bool isStartingRoom;
     public bool isFinalRoom;
+    public bool isChestRoom;
     public bool roomCleared;
     public bool roomActive;
 
     private int enemiesAlive;
+
+    private bool chestTrapSpawning;
+    private bool chestTrapMode;
+
+    public int EnemiesAlive => enemiesAlive;
 
     public void SetConnections(bool north, bool south, bool east, bool west)
     {
@@ -47,13 +52,28 @@ public class RoomController : MonoBehaviour
     public void SetFinalRoom()
     {
         isFinalRoom = true;
-
         Debug.Log("Final Room: " + gameObject.name);
+    }
+
+    public void SetChestRoom()
+    {
+        isChestRoom = true;
+        roomCleared = false;
+        roomActive = false;
+        chestTrapMode = false;
+        chestTrapSpawning = false;
+
+        OpenDoors();
+
+        Debug.Log("Chest Room: " + gameObject.name);
     }
 
     public void EnterRoom()
     {
         if (isStartingRoom || roomCleared || roomActive)
+            return;
+
+        if (isChestRoom)
             return;
 
         roomActive = true;
@@ -63,23 +83,87 @@ public class RoomController : MonoBehaviour
         CloseDoors();
     }
 
+    public void BeginChestTrap()
+    {
+        if (!isChestRoom || roomCleared)
+            return;
+
+        chestTrapMode = true;
+        chestTrapSpawning = true;
+        roomActive = true;
+
+        CloseDoors();
+
+        Debug.Log("Chest trap combat started. Doors locked.");
+    }
+
+    public void FinishChestTrapSpawning()
+    {
+        if (!chestTrapMode)
+            return;
+
+        chestTrapSpawning = false;
+
+        Debug.Log("Chest trap spawning finished. Enemies alive: " + enemiesAlive);
+
+        CheckChestTrapCompletion();
+    }
+
     public void RegisterEnemy(GameObject enemy)
     {
+        if (enemy == null)
+            return;
+
+        EnemyHealth enemyHealth = enemy.GetComponent<EnemyHealth>();
+
+        if (enemyHealth == null)
+        {
+            Debug.LogWarning(enemy.name + " has no EnemyHealth component!");
+            return;
+        }
+
+        enemyHealth.SetRoomController(this);
+
         enemiesAlive++;
+
+        Debug.Log("Enemy registered. Total alive: " + enemiesAlive);
     }
 
     public void EnemyDied()
     {
-        enemiesAlive--;
+        enemiesAlive = Mathf.Max(0, enemiesAlive - 1);
 
         Debug.Log("Enemy died. Remaining: " + enemiesAlive);
 
-        if (enemiesAlive <= 0)
+        if (chestTrapMode)
+        {
+            CheckChestTrapCompletion();
+            return;
+        }
+
+        if (roomActive && enemiesAlive == 0)
             EnemiesCleared();
+    }
+
+    private void CheckChestTrapCompletion()
+    {
+        if (!chestTrapMode || chestTrapSpawning || enemiesAlive > 0)
+            return;
+
+        chestTrapMode = false;
+        roomActive = false;
+        roomCleared = true;
+
+        OpenDoors();
+
+        Debug.Log("Chest room traps cleared. Doors unlocked.");
     }
 
     public void EnemiesCleared()
     {
+        if (roomCleared)
+            return;
+
         enemiesAlive = 0;
         roomActive = false;
         roomCleared = true;
