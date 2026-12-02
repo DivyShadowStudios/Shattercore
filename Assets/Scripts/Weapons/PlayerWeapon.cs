@@ -1,4 +1,3 @@
-
 using System.Collections;
 using UnityEngine;
 
@@ -17,6 +16,13 @@ public class PlayerWeapon : MonoBehaviour
     [Header("References")]
     [SerializeField] private Transform firePoint;
     [SerializeField] private GameObject projectilePrefab;
+
+    [Header("Upgrade Modifiers")]
+    [SerializeField] private float damageMultiplier = 1f;
+    [SerializeField] private float projectileSpeedMultiplier = 1f;
+    [SerializeField, Range(0f, 1f)] private float criticalChance = 0f;
+    [SerializeField] private float criticalDamageMultiplier = 2f;
+    [SerializeField] private int bonusProjectiles = 0;
 
     private int currentWeaponIndex;
     private int[] currentAmmo;
@@ -211,7 +217,11 @@ public class PlayerWeapon : MonoBehaviour
             {
                 weapons[i] = weaponData;
 
-                currentAmmo[i] = Mathf.Clamp(ammo, 0, weaponData.magazineSize);
+                currentAmmo[i] = Mathf.Clamp(
+                    ammo,
+                    0,
+                    weaponData.magazineSize
+                );
 
                 CancelReload();
 
@@ -308,7 +318,10 @@ public class PlayerWeapon : MonoBehaviour
 
         currentAmmo[currentWeaponIndex]--;
 
-        for (int i = 0; i < CurrentWeapon.projectileCount; i++)
+        int totalProjectiles =
+            CurrentWeapon.projectileCount + bonusProjectiles;
+
+        for (int i = 0; i < totalProjectiles; i++)
         {
             Vector2 direction = firePoint.right;
 
@@ -326,12 +339,53 @@ public class PlayerWeapon : MonoBehaviour
 
             if (projectile != null)
             {
-                projectile.Initialize(CurrentWeapon.damage, CurrentWeapon.projectileSpeed, CurrentWeapon.range, direction);
+                float finalDamage =
+                    CurrentWeapon.damage * damageMultiplier;
+
+                bool isCritical = Random.value < criticalChance;
+
+                if (isCritical)
+                    finalDamage *= criticalDamageMultiplier;
+
+                float finalSpeed =
+                    CurrentWeapon.projectileSpeed * projectileSpeedMultiplier;
+
+                projectile.Initialize(finalDamage, finalSpeed, CurrentWeapon.range, direction);
+
+                if (isCritical)
+                    Debug.Log("CRITICAL HIT!");
             }
         }
 
         if (currentAmmo[currentWeaponIndex] <= 0)
             StartReload();
+    }
+    public void AddDamageMultiplier(float multiplier)
+    {
+        damageMultiplier *= Mathf.Max(0.01f, multiplier);
+
+        Debug.Log("Damage multiplier: " + damageMultiplier);
+    }
+
+    public void AddProjectileSpeedMultiplier(float multiplier)
+    {
+        projectileSpeedMultiplier *= Mathf.Max(0.01f, multiplier);
+
+        Debug.Log("Projectile speed multiplier: " + projectileSpeedMultiplier);
+    }
+
+    public void AddCriticalChance(float amount)
+    {
+        criticalChance = Mathf.Clamp01(criticalChance + amount);
+
+        Debug.Log("Critical chance: " + criticalChance * 100f + "%");
+    }
+
+    public void AddBonusProjectiles(int amount)
+    {
+        bonusProjectiles += Mathf.Max(0, amount);
+
+        Debug.Log("Bonus projectiles: " + bonusProjectiles);
     }
 
     public void IncreaseWeaponCapacity(int amount = 1)
