@@ -1,3 +1,4 @@
+
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,7 +16,7 @@ public class SpawnProps : MonoBehaviour
     public bool spawnWalls = true;
     public bool spawnLava = false;
 
-    [Header("Spawn Area")]
+    [Header("Spawn Area (World Units)")]
     [SerializeField] private Vector2 spawnArea = new Vector2(8f, 8f);
     [SerializeField] private float spacing = 0.2f;
     [SerializeField] private int spawnAttempts = 30;
@@ -30,16 +31,17 @@ public class SpawnProps : MonoBehaviour
 
     [Header("Walls")]
     [SerializeField] private Vector2Int wallCount = new Vector2Int(1, 4);
-
     [SerializeField] private Vector2 wallBaseSize = new Vector2(1f, 1f);
-
     [SerializeField] private Vector2Int wallLengthRange = new Vector2Int(1, 3);
 
     [Header("Lava")]
     [SerializeField] private Vector2Int lavaCount = new Vector2Int(0, 2);
     [SerializeField] private Vector2 lavaSize = new Vector2(1f, 1f);
 
-    private List<PlacedProp> placedProps = new List<PlacedProp>();
+    private readonly List<PlacedProp> placedProps = new List<PlacedProp>();
+    private readonly List<GameObject> spawnedObjects = new List<GameObject>();
+
+    private RoomController roomController;
 
     private class PlacedProp
     {
@@ -49,6 +51,14 @@ public class SpawnProps : MonoBehaviour
 
     private void Start()
     {
+        roomController = GetComponentInParent<RoomController>();
+
+        if (roomController != null && roomController.isChestRoom)
+        {
+            Debug.Log("Chest room detected. Prop spawning skipped.", gameObject);
+            return;
+        }
+
         SpawnRandomProps();
     }
 
@@ -111,6 +121,9 @@ public class SpawnProps : MonoBehaviour
 
     private void TrySpawn(GameObject prefab, Vector2 size, Quaternion rotation, Vector2? objectScale = null)
     {
+        if (prefab == null)
+            return;
+
         for (int attempt = 0; attempt < spawnAttempts; attempt++)
         {
             Vector2 offset = new Vector2(Random.Range(-spawnArea.x / 2f, spawnArea.x / 2f), Random.Range(-spawnArea.y / 2f, spawnArea.y / 2f));
@@ -120,16 +133,20 @@ public class SpawnProps : MonoBehaviour
             if (IsOverlapping(spawnPosition, size))
                 continue;
 
-            GameObject spawnedObject = Instantiate(prefab, spawnPosition, rotation);
+            GameObject spawnedObject = Instantiate(prefab, spawnPosition, rotation, transform);
+
+            spawnedObject.transform.position = spawnPosition;
 
             if (objectScale.HasValue)
             {
-                spawnedObject.transform.localScale = new Vector3(
-                    objectScale.Value.x,
-                    objectScale.Value.y,
-                    1f
-                );
+                SetWorldScale(spawnedObject.transform, new Vector3(objectScale.Value.x, objectScale.Value.y, 1f));
             }
+            else
+            {
+                SetWorldScale(spawnedObject.transform, prefab.transform.lossyScale);
+            }
+
+            spawnedObjects.Add(spawnedObject);
 
             placedProps.Add(new PlacedProp
             {
@@ -141,13 +158,31 @@ public class SpawnProps : MonoBehaviour
         }
     }
 
+    private void SetWorldScale(Transform target, Vector3 worldScale)
+    {
+        Vector3 parentScale = target.parent != null
+            ? target.parent.lossyScale
+            : Vector3.one;
+
+        target.localScale = new Vector3(DivideScale(worldScale.x, parentScale.x), DivideScale(worldScale.y, parentScale.y), DivideScale(worldScale.z, parentScale.z));
+    }
+
+    private float DivideScale(float value, float divisor)
+    {
+        if (Mathf.Abs(divisor) < 0.0001f)
+            return value;
+
+        return value / divisor;
+    }
+
     private bool IsOverlapping(Vector2 position, Vector2 size)
     {
         foreach (PlacedProp prop in placedProps)
         {
             Vector2 combinedSize = prop.size + size + Vector2.one * spacing;
 
-            Rect checkRect = new Rect(position - combinedSize / 2f, combinedSize);
+            Rect checkRect = new Rect(
+                position - combinedSize / 2f, combinedSize);
 
             Rect existingRect = new Rect(prop.position - prop.size / 2f, prop.size);
 
