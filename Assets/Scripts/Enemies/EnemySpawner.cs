@@ -1,4 +1,3 @@
-
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -22,7 +21,7 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private float spawnRadius = 0.35f;
 
     [Header("Spawn Collision")]
-    [SerializeField] private LayerMask blockingLayers;
+    [SerializeField] private string blockingTag = "Wall";
     [SerializeField] private float clearanceRadius = 0.3f;
     [SerializeField] private int maxPositionAttempts = 20;
 
@@ -88,9 +87,15 @@ public class EnemySpawner : MonoBehaviour
 
         hasSpawned = true;
 
-        int baseEnemyCount = Random.Range(Mathf.Max(0, minEnemies), Mathf.Max(minEnemies, maxEnemies) + 1);
+        int minimum = Mathf.Max(0, minEnemies);
+        int maximum = Mathf.Max(minimum, maxEnemies);
 
-        int enemyCount = Mathf.Max(1, Mathf.RoundToInt(baseEnemyCount * dungeon.EnemyMultiplier));
+        int baseEnemyCount = Random.Range(minimum, maximum + 1);
+
+        int enemyCount = Mathf.RoundToInt(baseEnemyCount * dungeon.EnemyMultiplier);
+
+        if (baseEnemyCount > 0)
+            enemyCount = Mathf.Max(1, enemyCount);
 
         StartCoroutine(SpawnEnemiesRoutine(enemyCount, availableEnemies));
     }
@@ -139,16 +144,49 @@ public class EnemySpawner : MonoBehaviour
         return availableEnemies[0].prefab;
     }
 
+    private bool IsBlockingWall(Collider2D col)
+    {
+        if (col == null)
+            return false;
+
+        Transform current = col.transform;
+
+        while (current != null)
+        {
+            if (current.CompareTag(blockingTag))
+                return true;
+
+            current = current.parent;
+        }
+
+        return false;
+    }
+
+    private bool IsSpawnPositionBlocked(Vector3 position)
+    {
+        Collider2D[] colliders = Physics2D.OverlapCircleAll(position, clearanceRadius);
+
+        foreach (Collider2D col in colliders)
+        {
+            if (IsBlockingWall(col))
+                return true;
+        }
+
+        return false;
+    }
+
     private bool TryGetValidSpawnPosition(out Vector3 spawnPosition)
     {
-        for (int attempt = 0; attempt < maxPositionAttempts; attempt++)
+        int attempts = Mathf.Max(1, maxPositionAttempts);
+
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
             Vector2 randomOffset = Random.insideUnitCircle * spawnRadius;
-            Vector3 candidatePosition = transform.position + (Vector3)randomOffset;
 
-            Collider2D obstacle = Physics2D.OverlapCircle(candidatePosition, clearanceRadius, blockingLayers);
+            Vector3 candidatePosition =
+                transform.position + (Vector3)randomOffset;
 
-            if (obstacle == null)
+            if (!IsSpawnPositionBlocked(candidatePosition))
             {
                 spawnPosition = candidatePosition;
                 return true;
@@ -157,6 +195,25 @@ public class EnemySpawner : MonoBehaviour
 
         spawnPosition = Vector3.zero;
         return false;
+    }
+
+    private void PlaySpawnEffect(GameObject prefab, Vector3 position)
+    {
+        if (spawnEffectPrefab == null)
+            return;
+
+        GameObject effectObject = Instantiate(spawnEffectPrefab, position, Quaternion.identity);
+
+        EnemySpawnEffect effect = effectObject.GetComponent<EnemySpawnEffect>();
+
+        EnemySpawnSettings settings = prefab.GetComponent<EnemySpawnSettings>();
+
+        Color spawnColor = settings != null ? settings.SpawnColor : Color.white;
+
+        if (effect != null)
+            effect.Play(spawnColor);
+        else
+            Destroy(effectObject, spawnDelay);
     }
 
     private IEnumerator SpawnEnemiesRoutine(int enemyCount, List<EnemyEntry> availableEnemies)
@@ -186,24 +243,7 @@ public class EnemySpawner : MonoBehaviour
                 continue;
             }
 
-            Color spawnColor = Color.white;
-
-            EnemySpawnSettings settings = prefab.GetComponent<EnemySpawnSettings>();
-
-            if (settings != null)
-                spawnColor = settings.SpawnColor;
-
-            if (spawnEffectPrefab != null)
-            {
-                GameObject effectObject = Instantiate(spawnEffectPrefab, spawnPosition, Quaternion.identity);
-
-                EnemySpawnEffect effect = effectObject.GetComponent<EnemySpawnEffect>();
-
-                if (effect != null)
-                    effect.Play(spawnColor);
-                else
-                    Destroy(effectObject, spawnDelay);
-            }
+            PlaySpawnEffect(prefab, spawnPosition);
 
             if (spawnDelay > 0f)
                 yield return new WaitForSeconds(spawnDelay);
@@ -211,12 +251,13 @@ public class EnemySpawner : MonoBehaviour
             if (roomController == null || roomController.roomCleared)
                 yield break;
 
-            Collider2D obstacle = Physics2D.OverlapCircle(spawnPosition, clearanceRadius, blockingLayers);
-
-            if (obstacle != null)
+            if (IsSpawnPositionBlocked(spawnPosition))
             {
                 if (!TryGetValidSpawnPosition(out spawnPosition))
+                {
+                    Debug.LogWarning("EnemySpawner: Spawn position became blocked. Enemy skipped.");
                     continue;
+                }
             }
 
             GameObject enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
