@@ -20,6 +20,7 @@ public class RoomController : MonoBehaviour
     public bool isChestRoom;
     public bool roomCleared;
     public bool roomActive;
+    public bool isHordeRoom;
 
     private int enemiesAlive;
 
@@ -80,7 +81,8 @@ public class RoomController : MonoBehaviour
 
         Debug.Log("Combat started in: " + gameObject.name);
 
-        CloseDoors();
+        if (!isFinalRoom || isHordeRoom)
+            CloseDoors();
     }
 
     public void BeginChestTrap()
