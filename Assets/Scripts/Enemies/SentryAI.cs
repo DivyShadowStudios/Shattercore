@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class SentryAI : EnemyBase
@@ -16,6 +17,33 @@ public class SentryAI : EnemyBase
     [SerializeField] private Transform firePoint;
 
     private float fireTimer;
+    private float baseChaseSpeed;
+    private float baseProjectileDamage;
+
+    protected override void Awake()
+    {
+        base.Awake();
+
+        baseChaseSpeed = chaseSpeed;
+        baseProjectileDamage = projectileDamage;
+    }
+
+    public override void ApplyFloorScaling(
+        float healthMultiplier,
+        float contactDamageMultiplier,
+        float movementSpeedMultiplier,
+        float projectileDamageMultiplier)
+    {
+        base.ApplyFloorScaling(
+            healthMultiplier,
+            contactDamageMultiplier,
+            movementSpeedMultiplier,
+            projectileDamageMultiplier
+        );
+
+        chaseSpeed = baseChaseSpeed * movementSpeedMultiplier;
+        projectileDamage = baseProjectileDamage * projectileDamageMultiplier;
+    }
 
     protected override void FixedUpdate()
     {
@@ -38,9 +66,7 @@ public class SentryAI : EnemyBase
             fireTimer -= Time.fixedDeltaTime;
 
             if (fireTimer <= 0f)
-            {
                 Fire(direction);
-            }
         }
     }
 
