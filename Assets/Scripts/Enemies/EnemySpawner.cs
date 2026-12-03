@@ -1,3 +1,4 @@
+
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,10 +21,21 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private int maxEnemies = 4;
     [SerializeField] private float spawnRadius = 0.35f;
 
+    [Header("Spawn Collision")]
+    [SerializeField] private LayerMask blockingLayers;
+    [SerializeField] private float clearanceRadius = 0.3f;
+    [SerializeField] private int maxPositionAttempts = 20;
+
     [Header("Spawn Effect")]
     [SerializeField] private GameObject spawnEffectPrefab;
     [SerializeField] private float spawnDelay = 0.8f;
     [SerializeField] private float spawnInterval = 0.15f;
+
+    [Header("Difficulty Scaling")]
+    [SerializeField] private float healthIncreasePerFloor = 0.05f;
+    [SerializeField] private float contactDamageIncreasePerFloor = 0.03f;
+    [SerializeField] private float movementSpeedIncreasePerFloor = 0.01f;
+    [SerializeField] private float projectileDamageIncreasePerFloor = 0.03f;
 
     private bool hasSpawned;
     private RoomController roomController;
@@ -76,7 +88,9 @@ public class EnemySpawner : MonoBehaviour
 
         hasSpawned = true;
 
-        int enemyCount = Random.Range(Mathf.Max(0, minEnemies), Mathf.Max(minEnemies, maxEnemies) + 1);
+        int baseEnemyCount = Random.Range(Mathf.Max(0, minEnemies), Mathf.Max(minEnemies, maxEnemies) + 1);
+
+        int enemyCount = Mathf.Max(1, Mathf.RoundToInt(baseEnemyCount * dungeon.EnemyMultiplier));
 
         StartCoroutine(SpawnEnemiesRoutine(enemyCount, availableEnemies));
     }
@@ -125,9 +139,36 @@ public class EnemySpawner : MonoBehaviour
         return availableEnemies[0].prefab;
     }
 
+    private bool TryGetValidSpawnPosition(out Vector3 spawnPosition)
+    {
+        for (int attempt = 0; attempt < maxPositionAttempts; attempt++)
+        {
+            Vector2 randomOffset = Random.insideUnitCircle * spawnRadius;
+            Vector3 candidatePosition = transform.position + (Vector3)randomOffset;
+
+            Collider2D obstacle = Physics2D.OverlapCircle(candidatePosition, clearanceRadius, blockingLayers);
+
+            if (obstacle == null)
+            {
+                spawnPosition = candidatePosition;
+                return true;
+            }
+        }
+
+        spawnPosition = Vector3.zero;
+        return false;
+    }
+
     private IEnumerator SpawnEnemiesRoutine(int enemyCount, List<EnemyEntry> availableEnemies)
     {
         int successfulSpawns = 0;
+
+        int floor = dungeon.CurrentFloor;
+
+        float healthMultiplier = 1f + (floor - 1) * healthIncreasePerFloor;
+        float contactDamageMultiplier = 1f + (floor - 1) * contactDamageIncreasePerFloor;
+        float movementSpeedMultiplier = 1f + (floor - 1) * movementSpeedIncreasePerFloor;
+        float projectileDamageMultiplier = 1f + (floor - 1) * projectileDamageIncreasePerFloor;
 
         for (int i = 0; i < enemyCount; i++)
         {
@@ -139,8 +180,11 @@ public class EnemySpawner : MonoBehaviour
             if (prefab == null)
                 continue;
 
-            Vector2 randomOffset = Random.insideUnitCircle * spawnRadius;
-            Vector3 spawnPosition = transform.position + (Vector3)randomOffset;
+            if (!TryGetValidSpawnPosition(out Vector3 spawnPosition))
+            {
+                Debug.LogWarning("EnemySpawner: Could not find a clear spawn position for enemy " + (i + 1) + ".");
+                continue;
+            }
 
             Color spawnColor = Color.white;
 
@@ -167,10 +211,29 @@ public class EnemySpawner : MonoBehaviour
             if (roomController == null || roomController.roomCleared)
                 yield break;
 
+            Collider2D obstacle = Physics2D.OverlapCircle(spawnPosition, clearanceRadius, blockingLayers);
+
+            if (obstacle != null)
+            {
+                if (!TryGetValidSpawnPosition(out spawnPosition))
+                    continue;
+            }
+
             GameObject enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
 
             if (enemy == null)
                 continue;
+
+            EnemyBase enemyBase = enemy.GetComponent<EnemyBase>();
+
+            if (enemyBase != null)
+            {
+                enemyBase.ApplyFloorScaling(healthMultiplier, contactDamageMultiplier, movementSpeedMultiplier, projectileDamageMultiplier);
+            }
+            else
+            {
+                Debug.LogWarning(enemy.name + " has no EnemyBase component!");
+            }
 
             roomController.RegisterEnemy(enemy);
 
@@ -184,7 +247,7 @@ public class EnemySpawner : MonoBehaviour
         if (successfulSpawns == 0 && roomController != null)
             roomController.EnemiesCleared();
 
-        Debug.Log("EnemySpawner spawned " + SpawnedEnemyCount + " enemies.");
+        Debug.Log("EnemySpawner spawned " + SpawnedEnemyCount + " enemies on floor " + floor + ".");
     }
 
     public void ResetSpawner()
