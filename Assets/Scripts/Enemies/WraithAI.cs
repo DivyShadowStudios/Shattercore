@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class WraithAI : EnemyBase
@@ -18,6 +19,33 @@ public class WraithAI : EnemyBase
     [SerializeField] private Transform firePoint;
 
     private float fireTimer;
+    private float baseWraithSpeed;
+    private float baseProjectileDamage;
+
+    protected override void Awake()
+    {
+        base.Awake();
+
+        baseWraithSpeed = wraithSpeed;
+        baseProjectileDamage = projectileDamage;
+    }
+
+    public override void ApplyFloorScaling(
+        float healthMultiplier,
+        float contactDamageMultiplier,
+        float movementSpeedMultiplier,
+        float projectileDamageMultiplier)
+    {
+        base.ApplyFloorScaling(
+            healthMultiplier,
+            contactDamageMultiplier,
+            movementSpeedMultiplier,
+            projectileDamageMultiplier
+        );
+
+        wraithSpeed = baseWraithSpeed * movementSpeedMultiplier;
+        projectileDamage = baseProjectileDamage * projectileDamageMultiplier;
+    }
 
     protected override void FixedUpdate()
     {
@@ -52,9 +80,7 @@ public class WraithAI : EnemyBase
             fireTimer -= Time.fixedDeltaTime;
 
             if (fireTimer <= 0f)
-            {
                 Fire(direction);
-            }
         }
     }
 
@@ -67,8 +93,7 @@ public class WraithAI : EnemyBase
 
     private void Move(Vector2 direction)
     {
-        Vector2 newPosition =
-            rb.position + direction * wraithSpeed * Time.fixedDeltaTime;
+        Vector2 newPosition = rb.position + direction * wraithSpeed * Time.fixedDeltaTime;
 
         rb.MovePosition(newPosition);
     }
@@ -89,8 +114,7 @@ public class WraithAI : EnemyBase
 
         GameObject projectile = Instantiate(projectilePrefab, firePoint.position, Quaternion.identity);
 
-        EnemyProjectile enemyProjectile =
-            projectile.GetComponent<EnemyProjectile>();
+        EnemyProjectile enemyProjectile = projectile.GetComponent<EnemyProjectile>();
 
         if (enemyProjectile != null)
         {
