@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
@@ -16,12 +17,17 @@ public class EnemyBase : MonoBehaviour
     protected Rigidbody2D rb;
 
     private float damageTimer;
+    private float baseMoveSpeed;
+    private float baseContactDamage;
 
     public Transform Player => player;
 
     protected virtual void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+
+        baseMoveSpeed = moveSpeed;
+        baseContactDamage = contactDamage;
     }
 
     protected virtual void Start()
@@ -43,6 +49,21 @@ public class EnemyBase : MonoBehaviour
         MoveTowardsPlayer();
     }
 
+    public virtual void ApplyFloorScaling(
+        float healthMultiplier,
+        float contactDamageMultiplier,
+        float movementSpeedMultiplier,
+        float projectileDamageMultiplier)
+    {
+        moveSpeed = baseMoveSpeed * movementSpeedMultiplier;
+        contactDamage = baseContactDamage * contactDamageMultiplier;
+
+        EnemyHealth enemyHealth = GetComponent<EnemyHealth>();
+
+        if (enemyHealth != null)
+            enemyHealth.ApplyHealthMultiplier(healthMultiplier);
+    }
+
     protected virtual void FindPlayer()
     {
         if (player != null)
@@ -51,13 +72,9 @@ public class EnemyBase : MonoBehaviour
         GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
 
         if (playerObject != null)
-        {
             player = playerObject.transform;
-        }
         else
-        {
             Debug.LogWarning($"{gameObject.name}: Player not found!");
-        }
     }
 
     protected virtual void MoveTowardsPlayer()
