@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 public class RoomController : MonoBehaviour
@@ -22,12 +23,30 @@ public class RoomController : MonoBehaviour
     public bool roomActive;
     public bool isHordeRoom;
 
-    private int enemiesAlive;
+    [Header("Horde Event")]
+    [SerializeField] private int hordeWaveCount = 3;
+    [SerializeField] private float hordeWaveDelay = 1.25f;
 
+    private int enemiesAlive;
+    private int currentHordeWave;
     private bool chestTrapSpawning;
     private bool chestTrapMode;
+    private bool hordeEventActive;
+    private bool hordeWaveSpawning;
+
+    private EnemySpawner enemySpawner;
+    private GenerateDungeon dungeon;
+    private Coroutine hordeCoroutine;
 
     public int EnemiesAlive => enemiesAlive;
+    public int CurrentHordeWave => currentHordeWave;
+    public bool HordeEventActive => hordeEventActive;
+
+    private void Awake()
+    {
+        enemySpawner = GetComponentInChildren<EnemySpawner>();
+        dungeon = FindFirstObjectByType<GenerateDungeon>();
+    }
 
     public void SetConnections(bool north, bool south, bool east, bool west)
     {
@@ -46,14 +65,11 @@ public class RoomController : MonoBehaviour
         roomActive = false;
 
         OpenDoors();
-
-        Debug.Log("Starting Room: " + gameObject.name);
     }
 
     public void SetFinalRoom()
     {
         isFinalRoom = true;
-        Debug.Log("Final Room: " + gameObject.name);
     }
 
     public void SetChestRoom()
@@ -65,8 +81,6 @@ public class RoomController : MonoBehaviour
         chestTrapSpawning = false;
 
         OpenDoors();
-
-        Debug.Log("Chest Room: " + gameObject.name);
     }
 
     public void EnterRoom()
@@ -79,10 +93,83 @@ public class RoomController : MonoBehaviour
 
         roomActive = true;
 
-        Debug.Log("Combat started in: " + gameObject.name);
-
         if (!isFinalRoom || isHordeRoom)
             CloseDoors();
+
+        Debug.Log("Combat started in: " + gameObject.name);
+    }
+
+    public void StartHordeEvent()
+    {
+        if (!isHordeRoom || hordeEventActive || roomCleared)
+            return;
+
+        if (enemySpawner == null)
+            enemySpawner = GetComponentInChildren<EnemySpawner>();
+
+        if (enemySpawner == null)
+        {
+            Debug.LogError("Horde event cannot start. EnemySpawner missing!");
+            return;
+        }
+
+        hordeEventActive = true;
+        roomActive = true;
+        roomCleared = false;
+        currentHordeWave = 0;
+
+        CloseDoors();
+
+        hordeCoroutine = StartCoroutine(HordeEventRoutine());
+
+        Debug.Log("Horde event started!");
+    }
+
+    private IEnumerator HordeEventRoutine()
+    {
+        for (int wave = 1; wave <= hordeWaveCount; wave++)
+        {
+            currentHordeWave = wave;
+            hordeWaveSpawning = true;
+
+            Debug.Log("Horde Wave " + wave + "/" + hordeWaveCount + " starting!");
+
+            enemySpawner.SpawnHordeWave(wave, OnHordeWaveSpawningFinished);
+
+            while (hordeWaveSpawning || enemiesAlive > 0)
+                yield return null;
+
+            Debug.Log("Horde Wave " + wave + " cleared!");
+
+            if (wave < hordeWaveCount)
+                yield return new WaitForSeconds(hordeWaveDelay);
+        }
+
+        CompleteHordeEvent();
+    }
+
+    private void OnHordeWaveSpawningFinished()
+    {
+        hordeWaveSpawning = false;
+    }
+
+    private void CompleteHordeEvent()
+    {
+        hordeEventActive = false;
+        hordeWaveSpawning = false;
+        roomActive = false;
+        roomCleared = true;
+        enemiesAlive = 0;
+
+        OpenDoors();
+
+        if (dungeon == null)
+            dungeon = FindFirstObjectByType<GenerateDungeon>();
+
+        if (dungeon != null)
+            dungeon.SpawnHordePortal();
+
+        Debug.Log("Horde event completed!");
     }
 
     public void BeginChestTrap()
@@ -106,8 +193,6 @@ public class RoomController : MonoBehaviour
 
         chestTrapSpawning = false;
 
-        Debug.Log("Chest trap spawning finished. Enemies alive: " + enemiesAlive);
-
         CheckChestTrapCompletion();
     }
 
@@ -125,7 +210,6 @@ public class RoomController : MonoBehaviour
         }
 
         enemyHealth.SetRoomController(this);
-
         enemiesAlive++;
 
         Debug.Log("Enemy registered. Total alive: " + enemiesAlive);
@@ -136,6 +220,9 @@ public class RoomController : MonoBehaviour
         enemiesAlive = Mathf.Max(0, enemiesAlive - 1);
 
         Debug.Log("Enemy died. Remaining: " + enemiesAlive);
+
+        if (hordeEventActive)
+            return;
 
         if (chestTrapMode)
         {
@@ -163,7 +250,7 @@ public class RoomController : MonoBehaviour
 
     public void EnemiesCleared()
     {
-        if (roomCleared)
+        if (roomCleared || hordeEventActive)
             return;
 
         enemiesAlive = 0;
