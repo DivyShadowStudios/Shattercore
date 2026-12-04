@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class RoomTrigger : MonoBehaviour
@@ -19,9 +18,7 @@ public class RoomTrigger : MonoBehaviour
         enemySpawner = roomController.GetComponentInChildren<EnemySpawner>();
 
         if (enemySpawner == null)
-        {
             Debug.LogWarning("RoomTrigger: No EnemySpawner found in room!");
-        }
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -35,11 +32,21 @@ public class RoomTrigger : MonoBehaviour
         if (roomController.roomCleared || roomController.roomActive)
             return;
 
+        if (roomController.isFinalRoom && !roomController.isHordeRoom)
+            return;
+
+        if (roomController.isChestRoom)
+            return;
+
         roomController.EnterRoom();
 
-        if (enemySpawner != null)
+        if (roomController.isHordeRoom)
         {
-            enemySpawner.SpawnEnemies();
+            roomController.StartHordeEvent();
+            return;
         }
+
+        if (enemySpawner != null)
+            enemySpawner.SpawnEnemies();
     }
 }
