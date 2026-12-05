@@ -1,4 +1,4 @@
-
+using System.Collections;
 using UnityEngine;
 
 public class PlayerHealth : MonoBehaviour
@@ -10,21 +10,36 @@ public class PlayerHealth : MonoBehaviour
     [Header("Damage")]
     [SerializeField] private float invulnerabilityDuration = 0.5f;
 
+    [Header("Damage Flash")]
+    [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private Color flashColor = Color.white;
+    [SerializeField] private Color flashColor2 = Color.black;
+    [SerializeField] private float flashInterval = 0.08f;
+
     [Header("Upgrade Modifiers")]
     [SerializeField, Range(0f, 0.9f)]
     private float damageReduction = 0f;
 
     private float currentHealth;
     private float lastDamageTime = -Mathf.Infinity;
+    private Color originalColor;
+    private Coroutine flashCoroutine;
 
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
     public bool HasPinkHealth => currentHealth > 100f;
     public float DamageReduction => damageReduction;
+    public bool IsInvulnerable => Time.time < lastDamageTime + invulnerabilityDuration;
 
     private void Awake()
     {
         currentHealth = Mathf.Clamp(startingHealth, 0f, maxHealth);
+
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponent<SpriteRenderer>();
+
+        if (spriteRenderer != null)
+            originalColor = spriteRenderer.color;
     }
 
     public void TakeDamage(float damage)
@@ -34,7 +49,7 @@ public class PlayerHealth : MonoBehaviour
         if (player != null && player.IsDashInvincible)
             return;
 
-        if (Time.time < lastDamageTime + invulnerabilityDuration)
+        if (IsInvulnerable)
             return;
 
         if (currentHealth <= 0f)
@@ -49,8 +64,37 @@ public class PlayerHealth : MonoBehaviour
 
         Debug.Log($"Player took {actualDamage} damage. HP: {currentHealth}/{maxHealth}");
 
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayTakeDamage();
+
+        if (flashCoroutine != null)
+            StopCoroutine(flashCoroutine);
+
+        if (spriteRenderer != null)
+            flashCoroutine = StartCoroutine(DamageFlashRoutine());
+
         if (currentHealth <= 0f)
             Die();
+    }
+
+    private IEnumerator DamageFlashRoutine()
+    {
+        float elapsed = 0f;
+        bool flashingWhite = true;
+
+        while (elapsed < invulnerabilityDuration)
+        {
+            spriteRenderer.color = flashingWhite ? flashColor : flashColor2;
+
+            flashingWhite = !flashingWhite;
+
+            yield return new WaitForSeconds(flashInterval);
+
+            elapsed += flashInterval;
+        }
+
+        spriteRenderer.color = originalColor;
+        flashCoroutine = null;
     }
 
     public void Heal(float amount)
