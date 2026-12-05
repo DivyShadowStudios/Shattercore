@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class WraithAI : EnemyBase
@@ -30,18 +29,9 @@ public class WraithAI : EnemyBase
         baseProjectileDamage = projectileDamage;
     }
 
-    public override void ApplyFloorScaling(
-        float healthMultiplier,
-        float contactDamageMultiplier,
-        float movementSpeedMultiplier,
-        float projectileDamageMultiplier)
+    public override void ApplyFloorScaling(float healthMultiplier, float contactDamageMultiplier, float movementSpeedMultiplier, float projectileDamageMultiplier)
     {
-        base.ApplyFloorScaling(
-            healthMultiplier,
-            contactDamageMultiplier,
-            movementSpeedMultiplier,
-            projectileDamageMultiplier
-        );
+        base.ApplyFloorScaling(healthMultiplier, contactDamageMultiplier, movementSpeedMultiplier, projectileDamageMultiplier);
 
         wraithSpeed = baseWraithSpeed * movementSpeedMultiplier;
         projectileDamage = baseProjectileDamage * projectileDamageMultiplier;
@@ -119,6 +109,9 @@ public class WraithAI : EnemyBase
         if (enemyProjectile != null)
         {
             enemyProjectile.Initialize(direction, projectileSpeed, projectileDamage, gameObject);
+
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.PlayEnemyShoot();
         }
         else
         {
