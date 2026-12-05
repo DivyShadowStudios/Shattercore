@@ -9,6 +9,7 @@ public class Minimap : MonoBehaviour
     [SerializeField] private RectTransform mapRoot;
     [SerializeField] private GenerateDungeon dungeon;
     [SerializeField] private Transform player;
+    [SerializeField] private string playerTag = "Player";
 
     [Header("Map Settings")]
     [SerializeField] private float cellSize = 12f;
@@ -23,72 +24,94 @@ public class Minimap : MonoBehaviour
     [SerializeField] private Color playerColor = Color.blue;
 
     private RectTransform playerMarker;
+    private readonly List<GameObject> generatedTiles = new();
 
     private float mapScale = 1f;
     private Vector2 mapCenter;
 
-    private int displayedFloor = -1;
+    private int displayedGeneration = -1;
     private bool isBuilding;
+
+    private void OnEnable()
+    {
+        displayedGeneration = -1;
+        isBuilding = false;
+    }
 
     private void Start()
     {
-        StartCoroutine(Initialize());
-    }
-
-    private IEnumerator Initialize()
-    {
-        if (dungeon == null)
-            dungeon = FindObjectOfType<GenerateDungeon>();
-
-        if (player == null)
-        {
-            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-
-            if (playerObject != null)
-                player = playerObject.transform;
-        }
-
-        if (dungeon == null)
-        {
-            Debug.LogError("Minimap: GenerateDungeon not found!");
-            yield break;
-        }
-
-        if (mapRoot == null)
-        {
-            Debug.LogError("Minimap: MapRoot not assigned!");
-            yield break;
-        }
-
-        while (!dungeon.IsGenerated)
-            yield return null;
-
-        BuildMap();
+        RefreshReferences();
     }
 
     private void Update()
     {
+        RefreshReferences();
+
         if (dungeon == null || mapRoot == null)
             return;
 
-        if (dungeon.CurrentFloor != displayedFloor && dungeon.IsGenerated && !isBuilding)
-        {
+        if (!dungeon.IsGenerated)
+            return;
+
+        if (dungeon.GenerationVersion != displayedGeneration && !isBuilding)
             StartCoroutine(RefreshMap());
-        }
 
         UpdatePlayerMarker();
+    }
+
+    private void RefreshReferences()
+    {
+        if (dungeon == null)
+            dungeon = FindFirstObjectByType<GenerateDungeon>();
+
+        if (player == null)
+        {
+            GameObject playerObject = null;
+
+            try
+            {
+                playerObject = GameObject.FindGameObjectWithTag(playerTag);
+            }
+            catch (UnityException)
+            {
+                Debug.LogError("Minimap: Player tag does not exist.");
+            }
+
+            if (playerObject != null)
+                player = playerObject.transform;
+        }
     }
 
     private IEnumerator RefreshMap()
     {
         isBuilding = true;
 
-        while (!dungeon.IsGenerated)
+        while (dungeon == null || !dungeon.IsGenerated)
+        {
+            RefreshReferences();
             yield return null;
+        }
+
+        while (mapRoot == null || mapRoot.rect.width <= 0f || mapRoot.rect.height <= 0f)
+            yield return null;
+
+        Canvas.ForceUpdateCanvases();
 
         BuildMap();
 
+        displayedGeneration = dungeon.GenerationVersion;
         isBuilding = false;
+
+        Debug.Log("Minimap: Rebuilt for generation " + displayedGeneration);
+    }
+
+    public void RebuildMap()
+    {
+        if (dungeon == null || !dungeon.IsGenerated || mapRoot == null || isBuilding)
+            return;
+
+        BuildMap();
+        displayedGeneration = dungeon.GenerationVersion;
     }
 
     private void BuildMap()
@@ -99,7 +122,10 @@ public class Minimap : MonoBehaviour
         List<Vector2Int> corridors = new List<Vector2Int>(dungeon.CorridorPositions);
 
         if (rooms.Count == 0)
+        {
+            Debug.LogWarning("Minimap: No rooms available to display.");
             return;
+        }
 
         List<Vector2Int> allPositions = new List<Vector2Int>(rooms);
         allPositions.AddRange(corridors);
@@ -118,31 +144,19 @@ public class Minimap : MonoBehaviour
         float mapWidth = (max.x - min.x + 1) * cellSize;
         float mapHeight = (max.y - min.y + 1) * cellSize;
 
-        float availableWidth = mapRoot.rect.width - panelPadding * 2f;
-        float availableHeight = mapRoot.rect.height - panelPadding * 2f;
+        float availableWidth = Mathf.Max(1f, mapRoot.rect.width - panelPadding * 2f);
+        float availableHeight = Mathf.Max(1f, mapRoot.rect.height - panelPadding * 2f);
 
-        mapScale = 1f;
+        mapScale = Mathf.Min(
+            1f,
+            availableWidth / mapWidth,
+            availableHeight / mapHeight
+        );
 
-        while (mapWidth * mapScale > availableWidth ||
-               mapHeight * mapScale > availableHeight)
-        {
-            mapScale -= shrinkStep;
-
-            if (mapScale <= 0.05f)
-            {
-                mapScale = 0.05f;
-                break;
-            }
-        }
-
-        Debug.Log("Minimap building. Rooms: " + rooms.Count +
-                  " Corridors: " + corridors.Count +
-                  " Scale: " + mapScale);
+        mapScale = Mathf.Max(0.05f, mapScale);
 
         foreach (Vector2Int position in corridors)
-        {
             CreateTile(position, corridorColor);
-        }
 
         foreach (Vector2Int position in rooms)
         {
@@ -159,15 +173,18 @@ public class Minimap : MonoBehaviour
 
         CreatePlayerMarker();
         UpdatePlayerMarker();
-
-        displayedFloor = dungeon.CurrentFloor;
     }
 
     private void CreateTile(Vector2Int gridPosition, Color color)
     {
-        GameObject tile = new GameObject("MapTile_" + gridPosition, typeof(RectTransform), typeof(Image));
+        GameObject tile = new GameObject(
+            "MapTile_" + gridPosition,
+            typeof(RectTransform),
+            typeof(Image)
+        );
 
         tile.transform.SetParent(mapRoot, false);
+        generatedTiles.Add(tile);
 
         RectTransform rect = tile.GetComponent<RectTransform>();
 
@@ -176,17 +193,23 @@ public class Minimap : MonoBehaviour
         rect.pivot = new Vector2(0.5f, 0.5f);
 
         rect.sizeDelta = Vector2.one * cellSize * mapScale;
-
         rect.anchoredPosition = GetMapPosition(gridPosition);
 
-        tile.GetComponent<Image>().color = color;
+        Image image = tile.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
     }
 
     private void CreatePlayerMarker()
     {
-        GameObject marker = new GameObject("PlayerMarker", typeof(RectTransform), typeof(Image));
+        GameObject marker = new GameObject(
+            "PlayerMarker",
+            typeof(RectTransform),
+            typeof(Image)
+        );
 
         marker.transform.SetParent(mapRoot, false);
+        generatedTiles.Add(marker);
 
         playerMarker = marker.GetComponent<RectTransform>();
 
@@ -196,7 +219,9 @@ public class Minimap : MonoBehaviour
 
         playerMarker.sizeDelta = Vector2.one * cellSize * 0.7f * mapScale;
 
-        marker.GetComponent<Image>().color = playerColor;
+        Image image = marker.GetComponent<Image>();
+        image.color = playerColor;
+        image.raycastTarget = false;
 
         marker.transform.SetAsLastSibling();
     }
@@ -211,7 +236,10 @@ public class Minimap : MonoBehaviour
         if (playerMarker == null || player == null || dungeon == null)
             return;
 
-        float spacing = Vector2.Distance(dungeon.GetMapWorldPosition(Vector2Int.zero), dungeon.GetMapWorldPosition(Vector2Int.right));
+        float spacing = Vector2.Distance(
+            dungeon.GetMapWorldPosition(Vector2Int.zero),
+            dungeon.GetMapWorldPosition(Vector2Int.right)
+        );
 
         if (spacing <= 0f)
             return;
@@ -223,14 +251,13 @@ public class Minimap : MonoBehaviour
 
     private void ClearMap()
     {
-        if (mapRoot == null)
-            return;
-
-        for (int i = mapRoot.childCount - 1; i >= 0; i--)
+        foreach (GameObject tile in generatedTiles)
         {
-            Destroy(mapRoot.GetChild(i).gameObject);
+            if (tile != null)
+                Destroy(tile);
         }
 
+        generatedTiles.Clear();
         playerMarker = null;
     }
 }
