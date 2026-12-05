@@ -13,9 +13,9 @@ public class MoneyHUD : MonoBehaviour
 
     private void Update()
     {
-        if (CurrencyManager.Instance == null)
+        if (CurrencyManager.Instance == null || moneyText == null)
             return;
 
-        moneyText.text = "CREDITS: " + CurrencyManager.Instance.Money;
+        moneyText.text = CurrencyManager.Instance.Money.ToString();
     }
 }
