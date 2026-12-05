@@ -121,6 +121,9 @@ public class RoomController : MonoBehaviour
 
         CloseDoors();
 
+        if (HordeEventUI.Instance != null)
+            HordeEventUI.Instance.ShowHordeIncoming();
+
         hordeCoroutine = StartCoroutine(HordeEventRoutine());
 
         Debug.Log("Horde event started!");
@@ -132,6 +135,9 @@ public class RoomController : MonoBehaviour
         {
             currentHordeWave = wave;
             hordeWaveSpawning = true;
+
+            if (HordeEventUI.Instance != null)
+                HordeEventUI.Instance.ShowWave(currentHordeWave, hordeWaveCount);
 
             Debug.Log("Horde Wave " + wave + "/" + hordeWaveCount + " starting!");
 
@@ -161,6 +167,9 @@ public class RoomController : MonoBehaviour
         roomActive = false;
         roomCleared = true;
         enemiesAlive = 0;
+
+        if (HordeEventUI.Instance != null)
+            HordeEventUI.Instance.HideAll();
 
         OpenDoors();
 
@@ -280,7 +289,6 @@ public class RoomController : MonoBehaviour
         doorsInitialized = true;
     }
 
-    
     public void CloseDoors()
     {
         bool doorsChanged = false;
@@ -308,7 +316,6 @@ public class RoomController : MonoBehaviour
 
         doorsInitialized = true;
     }
-
 
     private void SetDoorState(GameObject door, bool active, ref bool doorsChanged)
     {
