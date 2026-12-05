@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class EnemyHealth : MonoBehaviour
@@ -52,6 +51,9 @@ public class EnemyHealth : MonoBehaviour
         currentHealth = Mathf.Max(currentHealth, 0f);
 
         Debug.Log($"{gameObject.name} took {damage} damage. HP Remaining: {currentHealth}");
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayEnemyTakeDamage();
 
         if (hitFlash != null)
             hitFlash.Flash();
