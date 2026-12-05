@@ -30,6 +30,11 @@ public class MoneyPickup : MonoBehaviour
 
         CurrencyManager.Instance.AddMoney(amount);
 
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlayCoreShardPickup();
+        }
+
         Destroy(gameObject);
     }
 }
