@@ -33,6 +33,7 @@ public class RoomController : MonoBehaviour
     private bool chestTrapMode;
     private bool hordeEventActive;
     private bool hordeWaveSpawning;
+    private bool doorsInitialized;
 
     private EnemySpawner enemySpawner;
     private GenerateDungeon dungeon;
@@ -233,7 +234,7 @@ public class RoomController : MonoBehaviour
         if (roomActive && enemiesAlive == 0 && (enemySpawner == null || !enemySpawner.IsSpawning))
         {
             EnemiesCleared();
-        }  
+        }
     }
 
     private void CheckChestTrapCompletion()
@@ -266,31 +267,47 @@ public class RoomController : MonoBehaviour
 
     public void OpenDoors()
     {
-        if (northDoor != null)
-            northDoor.SetActive(!northConnected);
+        bool doorsChanged = false;
 
-        if (southDoor != null)
-            southDoor.SetActive(!southConnected);
+        SetDoorState(northDoor, !northConnected, ref doorsChanged);
+        SetDoorState(southDoor, !southConnected, ref doorsChanged);
+        SetDoorState(eastDoor, !eastConnected, ref doorsChanged);
+        SetDoorState(westDoor, !westConnected, ref doorsChanged);
 
-        if (eastDoor != null)
-            eastDoor.SetActive(!eastConnected);
+        if (doorsInitialized && doorsChanged && AudioManager.Instance != null)
+            AudioManager.Instance.PlayDoorOpen();
 
-        if (westDoor != null)
-            westDoor.SetActive(!westConnected);
+        doorsInitialized = true;
     }
 
     public void CloseDoors()
     {
-        if (northDoor != null && northConnected)
-            northDoor.SetActive(true);
+        bool doorsChanged = false;
 
-        if (southDoor != null && southConnected)
-            southDoor.SetActive(true);
+        if (northConnected)
+            SetDoorState(northDoor, true, ref doorsChanged);
 
-        if (eastDoor != null && eastConnected)
-            eastDoor.SetActive(true);
+        if (southConnected)
+            SetDoorState(southDoor, true, ref doorsChanged);
 
-        if (westDoor != null && westConnected)
-            westDoor.SetActive(true);
+        if (eastConnected)
+            SetDoorState(eastDoor, true, ref doorsChanged);
+
+        if (westConnected)
+            SetDoorState(westDoor, true, ref doorsChanged);
+
+        if (doorsInitialized && doorsChanged && AudioManager.Instance != null)
+            AudioManager.Instance.PlayDoorClose();
+
+        doorsInitialized = true;
+    }
+
+    private void SetDoorState(GameObject door, bool active, ref bool doorsChanged)
+    {
+        if (door == null || door.activeSelf == active)
+            return;
+
+        door.SetActive(active);
+        doorsChanged = true;
     }
 }
