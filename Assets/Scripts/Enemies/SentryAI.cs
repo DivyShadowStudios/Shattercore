@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class SentryAI : EnemyBase
@@ -28,18 +27,9 @@ public class SentryAI : EnemyBase
         baseProjectileDamage = projectileDamage;
     }
 
-    public override void ApplyFloorScaling(
-        float healthMultiplier,
-        float contactDamageMultiplier,
-        float movementSpeedMultiplier,
-        float projectileDamageMultiplier)
+    public override void ApplyFloorScaling(float healthMultiplier, float contactDamageMultiplier, float movementSpeedMultiplier, float projectileDamageMultiplier)
     {
-        base.ApplyFloorScaling(
-            healthMultiplier,
-            contactDamageMultiplier,
-            movementSpeedMultiplier,
-            projectileDamageMultiplier
-        );
+        base.ApplyFloorScaling(healthMultiplier, contactDamageMultiplier, movementSpeedMultiplier, projectileDamageMultiplier);
 
         chaseSpeed = baseChaseSpeed * movementSpeedMultiplier;
         projectileDamage = baseProjectileDamage * projectileDamageMultiplier;
@@ -119,6 +109,9 @@ public class SentryAI : EnemyBase
         }
 
         enemyProjectile.Initialize(direction, projectileSpeed, projectileDamage, gameObject);
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayEnemyShoot();
 
         Debug.Log("Projectile successfully initialized!");
 
