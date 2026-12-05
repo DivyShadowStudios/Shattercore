@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,6 +21,9 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private int maxEnemies = 4;
     [SerializeField] private float spawnRadius = 0.35f;
 
+    [Header("Horde Settings")]
+    [SerializeField] private int additionalEnemiesPerWave = 2;
+
     [Header("Spawn Collision")]
     [SerializeField] private string blockingTag = "Wall";
     [SerializeField] private float clearanceRadius = 0.3f;
@@ -37,10 +41,14 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private float projectileDamageIncreasePerFloor = 0.03f;
 
     private bool hasSpawned;
+    private bool isSpawning;
+    private bool isHordeWave;
+
     private RoomController roomController;
     private GenerateDungeon dungeon;
 
     public int SpawnedEnemyCount { get; private set; }
+    public bool IsSpawning => isSpawning;
 
     private void Awake()
     {
@@ -56,26 +64,17 @@ public class EnemySpawner : MonoBehaviour
 
     public void SpawnEnemies()
     {
-        if (hasSpawned || roomController == null || roomController.roomCleared)
+        if (hasSpawned || isSpawning || roomController == null || roomController.roomCleared)
             return;
 
         if (roomController.isChestRoom)
         {
             hasSpawned = true;
-            Debug.Log("Chest room detected. Normal spawning skipped.");
             return;
         }
 
-        if (dungeon == null)
-        {
-            dungeon = FindFirstObjectByType<GenerateDungeon>();
-
-            if (dungeon == null)
-            {
-                Debug.LogError("EnemySpawner: Cannot spawn enemies because GenerateDungeon was not found!");
-                return;
-            }
-        }
+        if (!EnsureDungeon())
+            return;
 
         List<EnemyEntry> availableEnemies = GetAvailableEnemies();
 
@@ -89,15 +88,68 @@ public class EnemySpawner : MonoBehaviour
 
         int minimum = Mathf.Max(0, minEnemies);
         int maximum = Mathf.Max(minimum, maxEnemies);
-
-        int baseEnemyCount = Random.Range(minimum, maximum + 1);
-
+        int baseEnemyCount = UnityEngine.Random.Range(minimum, maximum + 1);
         int enemyCount = Mathf.RoundToInt(baseEnemyCount * dungeon.EnemyMultiplier);
 
         if (baseEnemyCount > 0)
             enemyCount = Mathf.Max(1, enemyCount);
 
-        StartCoroutine(SpawnEnemiesRoutine(enemyCount, availableEnemies));
+        isHordeWave = false;
+        isSpawning = true;
+
+        StartCoroutine(SpawnEnemiesRoutine(enemyCount, availableEnemies, false, null));
+    }
+
+    public void SpawnHordeWave(int wave, Action onComplete)
+    {
+        if (roomController == null || !roomController.HordeEventActive || isSpawning)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        if (!EnsureDungeon())
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        List<EnemyEntry> availableEnemies = GetAvailableEnemies();
+
+        if (availableEnemies.Count == 0)
+        {
+            Debug.LogWarning("EnemySpawner: No valid enemies available for horde wave.");
+            onComplete?.Invoke();
+            return;
+        }
+
+        int minimum = Mathf.Max(0, minEnemies);
+        int maximum = Mathf.Max(minimum, maxEnemies);
+
+        int baseEnemyCount = UnityEngine.Random.Range(minimum, maximum + 1);
+        int waveBonus = Mathf.Max(0, wave - 1) * additionalEnemiesPerWave;
+
+        int enemyCount = Mathf.RoundToInt((baseEnemyCount + waveBonus) * dungeon.EnemyMultiplier);
+
+        if (baseEnemyCount + waveBonus > 0)
+            enemyCount = Mathf.Max(1, enemyCount);
+
+        isHordeWave = true;
+        isSpawning = true;
+
+        StartCoroutine(SpawnEnemiesRoutine(enemyCount, availableEnemies, true, onComplete));
+    }
+
+    private bool EnsureDungeon()
+    {
+        if (dungeon == null)
+            dungeon = FindFirstObjectByType<GenerateDungeon>();
+
+        if (dungeon != null)
+            return true;
+
+        Debug.LogError("EnemySpawner: GenerateDungeon was not found!");
+        return false;
     }
 
     private List<EnemyEntry> GetAvailableEnemies()
@@ -107,14 +159,12 @@ public class EnemySpawner : MonoBehaviour
         if (enemyPool == null || dungeon == null)
             return available;
 
-        int currentFloor = dungeon.CurrentFloor;
-
         foreach (EnemyEntry entry in enemyPool)
         {
             if (entry == null || entry.prefab == null)
                 continue;
 
-            if (entry.unlockFloor <= currentFloor && entry.spawnWeight > 0)
+            if (entry.unlockFloor <= dungeon.CurrentFloor && entry.spawnWeight > 0)
                 available.Add(entry);
         }
 
@@ -131,7 +181,7 @@ public class EnemySpawner : MonoBehaviour
         if (totalWeight <= 0)
             return null;
 
-        int randomValue = Random.Range(0, totalWeight);
+        int randomValue = UnityEngine.Random.Range(0, totalWeight);
 
         foreach (EnemyEntry entry in availableEnemies)
         {
@@ -181,10 +231,8 @@ public class EnemySpawner : MonoBehaviour
 
         for (int attempt = 0; attempt < attempts; attempt++)
         {
-            Vector2 randomOffset = Random.insideUnitCircle * spawnRadius;
-
-            Vector3 candidatePosition =
-                transform.position + (Vector3)randomOffset;
+            Vector2 randomOffset = UnityEngine.Random.insideUnitCircle * spawnRadius;
+            Vector3 candidatePosition = transform.position + (Vector3)randomOffset;
 
             if (!IsSpawnPositionBlocked(candidatePosition))
             {
@@ -203,9 +251,7 @@ public class EnemySpawner : MonoBehaviour
             return;
 
         GameObject effectObject = Instantiate(spawnEffectPrefab, position, Quaternion.identity);
-
         EnemySpawnEffect effect = effectObject.GetComponent<EnemySpawnEffect>();
-
         EnemySpawnSettings settings = prefab.GetComponent<EnemySpawnSettings>();
 
         Color spawnColor = settings != null ? settings.SpawnColor : Color.white;
@@ -216,10 +262,13 @@ public class EnemySpawner : MonoBehaviour
             Destroy(effectObject, spawnDelay);
     }
 
-    private IEnumerator SpawnEnemiesRoutine(int enemyCount, List<EnemyEntry> availableEnemies)
+    private IEnumerator SpawnEnemiesRoutine(
+        int enemyCount,
+        List<EnemyEntry> availableEnemies,
+        bool hordeWave,
+        Action onComplete)
     {
         int successfulSpawns = 0;
-
         int floor = dungeon.CurrentFloor;
 
         float healthMultiplier = 1f + (floor - 1) * healthIncreasePerFloor;
@@ -229,8 +278,11 @@ public class EnemySpawner : MonoBehaviour
 
         for (int i = 0; i < enemyCount; i++)
         {
-            if (roomController == null || roomController.roomCleared)
-                yield break;
+            if (roomController == null)
+                break;
+
+            if (!hordeWave && roomController.roomCleared)
+                break;
 
             GameObject prefab = GetWeightedRandomEnemy(availableEnemies);
 
@@ -239,7 +291,7 @@ public class EnemySpawner : MonoBehaviour
 
             if (!TryGetValidSpawnPosition(out Vector3 spawnPosition))
             {
-                Debug.LogWarning("EnemySpawner: Could not find a clear spawn position for enemy " + (i + 1) + ".");
+                Debug.LogWarning("EnemySpawner: Could not find a clear spawn position.");
                 continue;
             }
 
@@ -248,8 +300,11 @@ public class EnemySpawner : MonoBehaviour
             if (spawnDelay > 0f)
                 yield return new WaitForSeconds(spawnDelay);
 
-            if (roomController == null || roomController.roomCleared)
-                yield break;
+            if (roomController == null)
+                break;
+
+            if (!hordeWave && roomController.roomCleared)
+                break;
 
             if (IsSpawnPositionBlocked(spawnPosition))
             {
@@ -269,7 +324,12 @@ public class EnemySpawner : MonoBehaviour
 
             if (enemyBase != null)
             {
-                enemyBase.ApplyFloorScaling(healthMultiplier, contactDamageMultiplier, movementSpeedMultiplier, projectileDamageMultiplier);
+                enemyBase.ApplyFloorScaling(
+                    healthMultiplier,
+                    contactDamageMultiplier,
+                    movementSpeedMultiplier,
+                    projectileDamageMultiplier
+                );
             }
             else
             {
@@ -285,15 +345,22 @@ public class EnemySpawner : MonoBehaviour
                 yield return new WaitForSeconds(spawnInterval);
         }
 
-        if (successfulSpawns == 0 && roomController != null)
+        isSpawning = false;
+        isHordeWave = false;
+
+        Debug.Log("EnemySpawner spawned " + successfulSpawns + " enemies on floor " + floor + ".");
+
+        if (successfulSpawns == 0 && roomController != null && !hordeWave)
             roomController.EnemiesCleared();
 
-        Debug.Log("EnemySpawner spawned " + SpawnedEnemyCount + " enemies on floor " + floor + ".");
+        onComplete?.Invoke();
     }
 
     public void ResetSpawner()
     {
         hasSpawned = false;
+        isSpawning = false;
+        isHordeWave = false;
         SpawnedEnemyCount = 0;
     }
 }
