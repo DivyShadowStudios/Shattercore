@@ -318,6 +318,9 @@ public class PlayerWeapon : MonoBehaviour
 
         currentAmmo[currentWeaponIndex]--;
 
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayShoot();
+
         int totalProjectiles =
             CurrentWeapon.projectileCount + bonusProjectiles;
 
@@ -360,6 +363,7 @@ public class PlayerWeapon : MonoBehaviour
         if (currentAmmo[currentWeaponIndex] <= 0)
             StartReload();
     }
+
     public void AddDamageMultiplier(float multiplier)
     {
         damageMultiplier *= Mathf.Max(0.01f, multiplier);
@@ -404,6 +408,7 @@ public class PlayerWeapon : MonoBehaviour
     {
         reloadSpeedMultiplier = Mathf.Max(0.01f, multiplier);
     }
+
     public WeaponData GetWeaponAtSlot(int slot)
     {
         if (slot < 0 || slot >= weapons.Length)
