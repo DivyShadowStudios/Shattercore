@@ -1,6 +1,7 @@
-
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro;
 
 public class UpgradeManager : MonoBehaviour
 {
@@ -11,7 +12,13 @@ public class UpgradeManager : MonoBehaviour
     [SerializeField] private PlayerWeapon playerWeapon;
     [SerializeField] private PlayerHealth playerHealth;
 
+    [Header("Upgrade Notification")]
+    [SerializeField] private TMP_Text notificationText;
+    [SerializeField] private float notificationDuration = 2f;
+
     private readonly Dictionary<UpgradeType, int> upgradeCounts = new();
+
+    private Coroutine notificationCoroutine;
 
     private void Awake()
     {
@@ -31,6 +38,9 @@ public class UpgradeManager : MonoBehaviour
 
         if (!playerHealth)
             playerHealth = FindFirstObjectByType<PlayerHealth>();
+
+        if (notificationText != null)
+            notificationText.gameObject.SetActive(false);
     }
 
     public void ApplyUpgrade(UpgradeData upgrade)
@@ -71,6 +81,7 @@ public class UpgradeManager : MonoBehaviour
             case UpgradeType.MovementSpeed:
                 playerController?.AddMoveSpeedMultiplier(upgrade.value);
                 break;
+
             case UpgradeType.DashLength:
                 playerController?.AddDashLengthMultiplier(upgrade.value);
                 break;
@@ -81,7 +92,36 @@ public class UpgradeManager : MonoBehaviour
 
         upgradeCounts[upgrade.upgradeType]++;
 
+        ShowUpgradeNotification(upgrade.upgradeName);
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayUpgradePickup();
+
         Debug.Log("Upgrade collected: " + upgrade.upgradeName);
+    }
+
+    private void ShowUpgradeNotification(string upgradeName)
+    {
+        if (notificationText == null)
+            return;
+
+        if (notificationCoroutine != null)
+            StopCoroutine(notificationCoroutine);
+
+        notificationText.text = upgradeName.ToUpper();
+        notificationText.gameObject.SetActive(true);
+
+        notificationCoroutine = StartCoroutine(HideNotification());
+    }
+
+    private IEnumerator HideNotification()
+    {
+        yield return new WaitForSeconds(notificationDuration);
+
+        if (notificationText != null)
+            notificationText.gameObject.SetActive(false);
+
+        notificationCoroutine = null;
     }
 
     public int GetUpgradeCount(UpgradeType type)
