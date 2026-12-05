@@ -92,6 +92,11 @@ public class TreasureChest : MonoBehaviour
         if (interactionPrompt != null)
             interactionPrompt.SetActive(false);
 
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlayChestOpen();
+        }
+
         Debug.Log("Chest successfully claimed!");
     }
 
