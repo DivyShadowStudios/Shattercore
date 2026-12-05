@@ -43,6 +43,8 @@ public class GenerateDungeon : MonoBehaviour
     [Header("UI")]
     [SerializeField] private TMP_Text floorText;
     [SerializeField] private string floorTextObjectName = "FloorText";
+    [SerializeField] private TMP_Text tutorialText;
+    [SerializeField] private string tutorialTextObjectName = "TutorialText";
 
     private bool hordeEventThisFloor;
 
@@ -135,6 +137,11 @@ public class GenerateDungeon : MonoBehaviour
 
         if (floorText == null)
             Debug.LogWarning("DUNGEON: Floor UI reference could not be found.");
+
+        GameObject tutorialObject = GameObject.Find(tutorialTextObjectName);
+
+        if (tutorialObject != null)
+            tutorialText = tutorialObject.GetComponent<TMP_Text>();
     }
 
     public void GenerateNewDungeon()
@@ -181,6 +188,7 @@ public class GenerateDungeon : MonoBehaviour
 
         TeleportPlayer(SpawnPosition);
         UpdateFloorUI();
+        UpdateTutorialUI();
         SpawnFloorPortal();
 
         IsGenerated = true;
@@ -191,10 +199,18 @@ public class GenerateDungeon : MonoBehaviour
 
     public void NextFloor()
     {
+        Debug.Log("NEXT FLOOR CALLED");
+
         if (!IsGenerated)
+        {
+            Debug.LogError("NEXT FLOOR BLOCKED: Dungeon is not generated!");
             return;
+        }
 
         CurrentFloor++;
+
+        Debug.Log("CURRENT FLOOR IS NOW: " + CurrentFloor);
+
         GenerateNewDungeon();
     }
 
@@ -478,13 +494,17 @@ public class GenerateDungeon : MonoBehaviour
 
     private void UpdateFloorUI()
     {
+        Debug.Log("UPDATING FLOOR UI: " + CurrentFloor);
+
         if (floorText == null)
+        {
+            Debug.LogError("FLOOR TEXT REFERENCE IS NULL!");
             return;
+        }
 
         floorText.text = "FLOOR " + CurrentFloor;
 
-        floorText.transform.position =
-            SpawnPosition + new Vector2(0f, 0.5f);
+        Debug.Log("FLOOR TEXT NOW SAYS: " + floorText.text);
     }
 
     public Vector2 GetSpawnPosition()
@@ -495,5 +515,19 @@ public class GenerateDungeon : MonoBehaviour
     public Vector2 GetMapWorldPosition(Vector2Int gridPosition)
     {
         return GetWorldPosition(gridPosition);
+    }
+
+    private void UpdateTutorialUI()
+    {
+        if (tutorialText == null)
+        {
+            GameObject tutorialObject = GameObject.Find(tutorialTextObjectName);
+
+            if (tutorialObject != null)
+                tutorialText = tutorialObject.GetComponent<TMP_Text>();
+        }
+
+        if (tutorialText != null)
+            tutorialText.gameObject.SetActive(CurrentFloor == 1);
     }
 }
