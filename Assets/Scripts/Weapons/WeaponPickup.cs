@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class WeaponPickup : MonoBehaviour
@@ -50,6 +49,9 @@ public class WeaponPickup : MonoBehaviour
         {
             if (playerWeapon.TryPickupWeapon(weaponData, savedAmmo))
             {
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.PlayWeaponPickup();
+
                 Destroy(gameObject);
             }
         }
