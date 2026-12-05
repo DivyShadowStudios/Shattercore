@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
@@ -14,6 +15,11 @@ public class Crate : MonoBehaviour
     [SerializeField] private GameObject weaponPickupPrefab;
     [SerializeField] private WeaponData[] possibleWeapons;
     [SerializeField, Range(0f, 100f)] private float weaponDropChance = 10f;
+
+    [Header("Upgrade Loot")]
+    [SerializeField] private GameObject upgradePickupPrefab;
+    [SerializeField] private UpgradeData[] possibleUpgrades;
+    [SerializeField, Range(0f, 100f)] private float upgradeDropChance = 15f;
 
     [Header("Destruction")]
     [SerializeField] private GameObject destructionParticlesPrefab;
@@ -34,9 +40,7 @@ public class Crate : MonoBehaviour
         PlayerController player = collision.gameObject.GetComponent<PlayerController>();
 
         if (player != null && player.IsDashing)
-        {
             DestroyCrate();
-        }
     }
 
     public void Push(Vector2 direction)
@@ -65,18 +69,24 @@ public class Crate : MonoBehaviour
         if (destructionParticlesPrefab == null)
             return;
 
-        Instantiate(
-            destructionParticlesPrefab,
-            transform.position,
-            Quaternion.identity
-        );
+        Instantiate(destructionParticlesPrefab, transform.position, Quaternion.identity);
     }
 
     private void RollLoot()
     {
+        bool canDropUpgrade = HasValidUpgrades() && upgradePickupPrefab != null;
+        bool canDropWeapon = HasValidWeapons() && weaponPickupPrefab != null;
+
+        float upgradeChance = canDropUpgrade ? upgradeDropChance : 0f;
+        float weaponChance = canDropWeapon ? weaponDropChance : 0f;
+
         float roll = Random.Range(0f, 100f);
 
-        if (roll < weaponDropChance && HasValidWeapons())
+        if (roll < upgradeChance)
+        {
+            DropUpgrade();
+        }
+        else if (roll < upgradeChance + weaponChance)
         {
             DropWeapon();
         }
@@ -100,6 +110,68 @@ public class Crate : MonoBehaviour
         return false;
     }
 
+    private bool HasValidUpgrades()
+    {
+        if (possibleUpgrades == null || possibleUpgrades.Length == 0)
+            return false;
+
+        foreach (UpgradeData upgrade in possibleUpgrades)
+        {
+            if (upgrade != null)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void DropUpgrade()
+    {
+        UpgradeData selectedUpgrade = GetRandomUpgrade();
+
+        if (selectedUpgrade == null || upgradePickupPrefab == null)
+        {
+            DropMoney();
+            return;
+        }
+
+        Vector2 offset = Random.insideUnitCircle * dropOffset;
+
+        GameObject pickupObject = Instantiate(upgradePickupPrefab, transform.position + (Vector3)offset, Quaternion.identity);
+
+        UpgradePickup pickup = pickupObject.GetComponent<UpgradePickup>();
+
+        if (pickup != null)
+        {
+            pickup.Initialize(selectedUpgrade);
+            Debug.Log("Crate dropped upgrade: " + selectedUpgrade.upgradeName);
+        }
+        else
+        {
+            Debug.LogWarning("UpgradePickup component missing from prefab!");
+            Destroy(pickupObject);
+            DropMoney();
+        }
+    }
+
+    private UpgradeData GetRandomUpgrade()
+    {
+        if (possibleUpgrades == null || possibleUpgrades.Length == 0)
+            return null;
+
+        List<UpgradeData> validUpgrades = new List<UpgradeData>();
+
+        foreach (UpgradeData upgrade in possibleUpgrades)
+        {
+            if (upgrade != null)
+                validUpgrades.Add(upgrade);
+        }
+
+        if (validUpgrades.Count == 0)
+            return null;
+
+        return validUpgrades[Random.Range(0, validUpgrades.Count)];
+    }
+
     private void DropWeapon()
     {
         WeaponData selectedWeapon = GetRandomWeapon();
@@ -112,11 +184,7 @@ public class Crate : MonoBehaviour
 
         Vector2 offset = Random.insideUnitCircle * dropOffset;
 
-        GameObject pickupObject = Instantiate(
-            weaponPickupPrefab,
-            transform.position + (Vector3)offset,
-            Quaternion.identity
-        );
+        GameObject pickupObject = Instantiate(weaponPickupPrefab, transform.position + (Vector3)offset, Quaternion.identity);
 
         WeaponPickup pickup = pickupObject.GetComponent<WeaponPickup>();
 
@@ -138,9 +206,7 @@ public class Crate : MonoBehaviour
         if (possibleWeapons == null || possibleWeapons.Length == 0)
             return null;
 
-        // Build a list of valid weapons so empty slots don't affect randomness.
-        System.Collections.Generic.List<WeaponData> validWeapons =
-            new System.Collections.Generic.List<WeaponData>();
+        List<WeaponData> validWeapons = new List<WeaponData>();
 
         foreach (WeaponData weapon in possibleWeapons)
         {
@@ -175,11 +241,7 @@ public class Crate : MonoBehaviour
 
         Vector2 offset = Random.insideUnitCircle * dropOffset;
 
-        GameObject pickup = Instantiate(
-            moneyPickupPrefab,
-            transform.position + (Vector3)offset,
-            Quaternion.identity
-        );
+        GameObject pickup = Instantiate(moneyPickupPrefab, transform.position + (Vector3)offset, Quaternion.identity);
 
         MoneyPickup money = pickup.GetComponent<MoneyPickup>();
 
