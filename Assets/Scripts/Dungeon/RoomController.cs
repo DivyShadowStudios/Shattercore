@@ -230,8 +230,10 @@ public class RoomController : MonoBehaviour
             return;
         }
 
-        if (roomActive && enemiesAlive == 0)
+        if (roomActive && enemiesAlive == 0 && (enemySpawner == null || !enemySpawner.IsSpawning))
+        {
             EnemiesCleared();
+        }  
     }
 
     private void CheckChestTrapCompletion()
