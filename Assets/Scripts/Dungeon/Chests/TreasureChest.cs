@@ -1,4 +1,5 @@
 using UnityEngine;
+using TMPro;
 
 public class TreasureChest : MonoBehaviour
 {
@@ -9,6 +10,7 @@ public class TreasureChest : MonoBehaviour
     [Header("Interaction")]
     public KeyCode interactKey = KeyCode.E;
     public GameObject interactionPrompt;
+    [SerializeField] private TMP_Text priceText;
 
     private ChestRoomController roomController;
     private bool playerInRange;
@@ -24,6 +26,9 @@ public class TreasureChest : MonoBehaviour
 
         playerInRange = false;
         opened = false;
+
+        if (priceText != null)
+            priceText.text = cost.ToString();
 
         if (interactionPrompt != null)
             interactionPrompt.SetActive(false);
@@ -92,9 +97,7 @@ public class TreasureChest : MonoBehaviour
             interactionPrompt.SetActive(false);
 
         if (AudioManager.Instance != null)
-        {
             AudioManager.Instance.PlayChestOpen();
-        }
 
         Debug.Log("Chest successfully claimed!");
     }
