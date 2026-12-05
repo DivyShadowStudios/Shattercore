@@ -20,7 +20,6 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float dashSpeed = 17f;
     [SerializeField] private float dashDuration = 0.32f;
     [SerializeField] private float dashCooldown = 0.8f;
-    [SerializeField] private float dashSteering = 5f;
     [SerializeField] private float dashExitMomentum = 0.65f;
 
     [Header("Dash Upgrades")]
@@ -41,6 +40,7 @@ public class PlayerController : MonoBehaviour
     private Vector2 movement;
     private Vector2 dashDirection;
     private Vector2 currentVelocity;
+    private Vector2 aimDirection;
 
     private float targetRotation;
     private float dashTimer;
@@ -112,12 +112,14 @@ public class PlayerController : MonoBehaviour
 
         Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
 
-        Vector2 direction = (Vector2)mousePosition - rb.position;
+        aimDirection = (Vector2)mousePosition - rb.position;
 
-        if (direction.sqrMagnitude < 0.001f)
+        if (aimDirection.sqrMagnitude < 0.001f)
             return;
 
-        targetRotation = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f;
+        aimDirection.Normalize();
+
+        targetRotation = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg - 90f;
     }
 
     private void HandleRotation()
@@ -129,16 +131,9 @@ public class PlayerController : MonoBehaviour
 
     private void StartDash()
     {
-        dashDirection = movement;
+        dashDirection = aimDirection;
 
-        if (dashDirection.sqrMagnitude < 0.01f && Camera.main)
-        {
-            Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-
-            dashDirection = ((Vector2)mousePosition - rb.position).normalized;
-        }
-
-        if (dashDirection.sqrMagnitude < 0.01f)
+        if (dashDirection.sqrMagnitude < 0.001f)
             dashDirection = transform.up;
 
         dashDirection.Normalize();
@@ -153,16 +148,14 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = currentVelocity;
         rb.angularVelocity = 0f;
 
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayDash();
+
         StartCoroutine(SpawnAfterimages());
     }
 
     private void HandleDashMovement()
     {
-        if (movement.sqrMagnitude > 0.01f)
-        {
-            dashDirection = Vector2.Lerp(dashDirection, movement.normalized, dashSteering * Time.fixedDeltaTime).normalized;
-        }
-
         rb.linearVelocity = dashDirection * dashSpeed;
 
         dashTimer -= Time.fixedDeltaTime;
