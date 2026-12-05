@@ -280,6 +280,7 @@ public class RoomController : MonoBehaviour
         doorsInitialized = true;
     }
 
+    
     public void CloseDoors()
     {
         bool doorsChanged = false;
@@ -296,11 +297,18 @@ public class RoomController : MonoBehaviour
         if (westConnected)
             SetDoorState(westDoor, true, ref doorsChanged);
 
-        if (doorsInitialized && doorsChanged && AudioManager.Instance != null)
-            AudioManager.Instance.PlayDoorClose();
+        if (doorsInitialized && doorsChanged)
+        {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.PlayDoorClose();
+
+            if (CameraShake.Instance != null)
+                CameraShake.Instance.Shake(0.18f, 0.09f);
+        }
 
         doorsInitialized = true;
     }
+
 
     private void SetDoorState(GameObject door, bool active, ref bool doorsChanged)
     {
