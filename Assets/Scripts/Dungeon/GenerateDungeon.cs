@@ -1,5 +1,3 @@
-
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
@@ -32,18 +30,21 @@ public class GenerateDungeon : MonoBehaviour
 
     [Header("Player")]
     [SerializeField] private Transform player;
+    [SerializeField] private string playerTag = "Player";
 
     [Header("Portal")]
     [SerializeField] private GameObject portalPrefab;
-    [SerializeField] private float specialRoomEnemyDetectionRadius = 4f;
-    [SerializeField] private float specialRoomCheckInterval = 0.5f;
 
-    [Header("Floor Types")]
-    [SerializeField] private int minibossFloorInterval = 5;
-    [SerializeField] private int bossFloorInterval = 10;
+    [Header("Horde Events")]
+    [SerializeField] private int hordeFloorInterval = 5;
+    [SerializeField, Range(0f, 1f)]
+    private float hordeEventChance = 0.5f;
 
     [Header("UI")]
     [SerializeField] private TMP_Text floorText;
+    [SerializeField] private string floorTextObjectName = "FloorText";
+
+    private bool hordeEventThisFloor;
 
     private float RoomSpacing => roomSize + hallwayLength;
 
@@ -60,7 +61,6 @@ public class GenerateDungeon : MonoBehaviour
     private Vector2Int finalPosition;
 
     private GameObject spawnedPortal;
-    private Coroutine specialPortalRoutine;
 
     public Vector2 SpawnPosition { get; private set; }
     public IReadOnlyList<Vector2Int> RoomPositions => roomPositions;
@@ -70,19 +70,12 @@ public class GenerateDungeon : MonoBehaviour
     public bool IsGenerated { get; private set; }
     public int CurrentFloor { get; private set; } = 1;
 
+    public bool HordeEventThisFloor => hordeEventThisFloor;
+
     public float EnemyMultiplier => 1f + (CurrentFloor - 1) * 0.15f;
     public float RewardMultiplier => 1f + (CurrentFloor - 1) * 0.25f;
 
-    public bool IsMinibossFloor =>
-        minibossFloorInterval > 0 &&
-        CurrentFloor % minibossFloorInterval == 0 &&
-        CurrentFloor % bossFloorInterval != 0;
-
-    public bool IsBossFloor =>
-        bossFloorInterval > 0 &&
-        CurrentFloor % bossFloorInterval == 0;
-
-    public bool IsSpecialFloor => IsMinibossFloor || IsBossFloor;
+    public int GenerationVersion { get; private set; }
 
     private readonly Vector2Int[] directions =
     {
@@ -94,19 +87,73 @@ public class GenerateDungeon : MonoBehaviour
 
     private void Start()
     {
-        if (generateOnStart)
+        if (generateOnStart && !IsGenerated)
             GenerateNewDungeon();
+    }
+
+    public void StartNewRun()
+    {
+        Debug.Log("DUNGEON: Starting a completely new run.");
+
+        IsGenerated = false;
+        CurrentFloor = 1;
+
+        RefreshSceneReferences();
+
+        if (player == null)
+        {
+            Debug.LogError("DUNGEON: Cannot start run because Player was not found.");
+            return;
+        }
+
+        GenerateNewDungeon();
+    }
+
+    private void RefreshSceneReferences()
+    {
+        GameObject playerObject = null;
+
+        try
+        {
+            playerObject = GameObject.FindGameObjectWithTag(playerTag);
+        }
+        catch (UnityException)
+        {
+            Debug.LogError("DUNGEON: Player tag is not defined.");
+        }
+
+        player = playerObject != null ? playerObject.transform : null;
+
+        GameObject floorObject = GameObject.Find(floorTextObjectName);
+
+        floorText = floorObject != null
+            ? floorObject.GetComponent<TMP_Text>()
+            : null;
+
+        if (player == null)
+            Debug.LogError("DUNGEON: New Player reference could not be found.");
+
+        if (floorText == null)
+            Debug.LogWarning("DUNGEON: Floor UI reference could not be found.");
     }
 
     public void GenerateNewDungeon()
     {
+        Debug.Log("DUNGEON: GenerateNewDungeon called on " + gameObject.name);
+
         IsGenerated = false;
 
-        StopSpecialPortalRoutine();
         ClearDungeon();
 
         if (!CheckPrefabs())
             return;
+
+        hordeEventThisFloor =
+            hordeFloorInterval > 0 &&
+            CurrentFloor % hordeFloorInterval == 0 &&
+            Random.value < hordeEventChance;
+
+        Debug.Log(hordeEventThisFloor ? "Horde Event selected for Floor " + CurrentFloor : "Normal floor generated: " + CurrentFloor);
 
         roomPositions.Clear();
         occupiedPositions.Clear();
@@ -137,12 +184,16 @@ public class GenerateDungeon : MonoBehaviour
         SpawnFloorPortal();
 
         IsGenerated = true;
+        GenerationVersion++;
 
-        Debug.Log("Floor " + CurrentFloor + " generated. Rooms: " + roomPositions.Count);
+        Debug.Log("DUNGEON: Floor " + CurrentFloor + " generated. Rooms: " + roomPositions.Count + " | Generation: " + GenerationVersion);
     }
 
     public void NextFloor()
     {
+        if (!IsGenerated)
+            return;
+
         CurrentFloor++;
         GenerateNewDungeon();
     }
@@ -178,8 +229,7 @@ public class GenerateDungeon : MonoBehaviour
             Vector2Int newPosition = parentPosition + direction * 2;
             Vector2Int corridorPosition = parentPosition + direction;
 
-            if (occupiedPositions.Contains(newPosition) ||
-                occupiedPositions.Contains(corridorPosition))
+            if (occupiedPositions.Contains(newPosition) || occupiedPositions.Contains(corridorPosition))
                 continue;
 
             AddRoom(newPosition);
@@ -237,7 +287,8 @@ public class GenerateDungeon : MonoBehaviour
 
             GameObject room = Instantiate(prefab, GetWorldPosition(position), Quaternion.identity, transform);
 
-            room.transform.localScale = new Vector3(roomSize, roomSize, 1f);
+            room.transform.localScale =
+                new Vector3(roomSize, roomSize, 1f);
 
             generatedObjects.Add(room);
             spawnedRooms.Add(position, room);
@@ -254,7 +305,10 @@ public class GenerateDungeon : MonoBehaviour
                 controller.SetStartingRoom();
 
             if (isFinal)
+            {
                 controller.SetFinalRoom();
+                controller.isHordeRoom = hordeEventThisFloor;
+            }
 
             if (shouldBeChestRoom)
             {
@@ -279,8 +333,7 @@ public class GenerateDungeon : MonoBehaviour
                 corridorPosition.x != 0 &&
                 corridorPosition.x % 2 != 0;
 
-            if (corridorPosition.y != 0 &&
-                corridorPosition.y % 2 != 0)
+            if (corridorPosition.y != 0 && corridorPosition.y % 2 != 0)
                 horizontal = false;
 
             GameObject prefab = horizontal
@@ -323,69 +376,21 @@ public class GenerateDungeon : MonoBehaviour
 
     private void SpawnFloorPortal()
     {
-        Vector2 finalRoomWorldPosition = GetWorldPosition(finalPosition);
-
-        if (!IsSpecialFloor)
+        if (hordeEventThisFloor)
         {
-            SpawnPortal(finalRoomWorldPosition);
+            Debug.Log("Horde floor detected. Portal will spawn after the event.");
             return;
         }
 
-        specialPortalRoutine = StartCoroutine(WaitForSpecialRoomClear(finalRoomWorldPosition));
+        SpawnPortal(GetWorldPosition(finalPosition));
     }
 
-    private IEnumerator WaitForSpecialRoomClear(Vector2 finalRoomWorldPosition)
+    public void SpawnHordePortal()
     {
-        bool playerEnteredFinalRoom = false;
+        if (!hordeEventThisFloor || spawnedPortal != null)
+            return;
 
-        while (!playerEnteredFinalRoom)
-        {
-            if (player != null &&
-                Vector2.Distance(
-                    player.position,
-                    finalRoomWorldPosition
-                ) <= specialRoomEnemyDetectionRadius)
-            {
-                playerEnteredFinalRoom = true;
-            }
-
-            yield return new WaitForSeconds(specialRoomCheckInterval);
-        }
-
-        bool enemiesWereDetected = false;
-
-        while (!enemiesWereDetected)
-        {
-            if (CountEnemiesNear(finalRoomWorldPosition) > 0)
-                enemiesWereDetected = true;
-
-            yield return new WaitForSeconds(specialRoomCheckInterval);
-        }
-
-        while (CountEnemiesNear(finalRoomWorldPosition) > 0)
-            yield return new WaitForSeconds(specialRoomCheckInterval);
-
-        SpawnPortal(finalRoomWorldPosition);
-        specialPortalRoutine = null;
-    }
-
-    private int CountEnemiesNear(Vector2 position)
-    {
-        EnemyHealth[] enemies =
-            FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
-
-        int count = 0;
-
-        foreach (EnemyHealth enemy in enemies)
-        {
-            if (enemy == null)
-                continue;
-
-            if (Vector2.Distance(enemy.transform.position, position) <= specialRoomEnemyDetectionRadius)
-                count++;
-        }
-
-        return count;
+        SpawnPortal(GetWorldPosition(finalPosition));
     }
 
     private void SpawnPortal(Vector2 position)
@@ -398,6 +403,7 @@ public class GenerateDungeon : MonoBehaviour
 
         if (spawnedPortal != null)
         {
+            generatedObjects.Remove(spawnedPortal);
             Destroy(spawnedPortal);
             spawnedPortal = null;
         }
@@ -419,15 +425,6 @@ public class GenerateDungeon : MonoBehaviour
         Debug.Log("Portal spawned at: " + spawnedPortal.transform.position);
     }
 
-    private void StopSpecialPortalRoutine()
-    {
-        if (specialPortalRoutine == null)
-            return;
-
-        StopCoroutine(specialPortalRoutine);
-        specialPortalRoutine = null;
-    }
-
     private Vector2 GetWorldPosition(Vector2Int gridPosition)
     {
         float gridSpacing = RoomSpacing / 2f;
@@ -438,7 +435,10 @@ public class GenerateDungeon : MonoBehaviour
     private void TeleportPlayer(Vector2 position)
     {
         if (player == null)
+        {
+            Debug.LogWarning("DUNGEON: Player reference missing. Cannot teleport.");
             return;
+        }
 
         Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
 
@@ -456,7 +456,9 @@ public class GenerateDungeon : MonoBehaviour
 
     public void ClearDungeon()
     {
-        StopSpecialPortalRoutine();
+        IsGenerated = false;
+
+        FloorObjectRegistry.Clear();
 
         for (int i = generatedObjects.Count - 1; i >= 0; i--)
         {
@@ -466,6 +468,12 @@ public class GenerateDungeon : MonoBehaviour
 
         generatedObjects.Clear();
         spawnedPortal = null;
+
+        roomPositions.Clear();
+        occupiedPositions.Clear();
+        corridorPositions.Clear();
+        spawnedRooms.Clear();
+        roomConnections.Clear();
     }
 
     private void UpdateFloorUI()
@@ -474,6 +482,7 @@ public class GenerateDungeon : MonoBehaviour
             return;
 
         floorText.text = "FLOOR " + CurrentFloor;
+
         floorText.transform.position =
             SpawnPosition + new Vector2(0f, 0.5f);
     }
