@@ -151,6 +151,9 @@ public class PlayerController : MonoBehaviour
         if (AudioManager.Instance != null)
             AudioManager.Instance.PlayDash();
 
+        if (CameraShake.Instance != null)
+            CameraShake.Instance.Shake(0.12f, 0.06f);
+
         StartCoroutine(SpawnAfterimages());
     }
 
