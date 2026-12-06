@@ -41,11 +41,13 @@ public class AudioManager : MonoBehaviour
     private AudioSource[] sfxSources;
     private AudioClip[] musicTracks;
     private AudioClip previousTrack;
+    private bool isMusicPaused;
 
     private int lastUsedSourceIndex = -1;
 
     public AudioClip CurrentTrack { get; private set; }
     public bool IsMusicPlaying => musicSource != null && musicSource.isPlaying;
+    public bool IsMusicPaused => isMusicPaused;
 
     private void Awake()
     {
@@ -71,7 +73,7 @@ public class AudioManager : MonoBehaviour
 
     private void Update()
     {
-        if (musicTracks == null || musicTracks.Length == 0)
+        if (isMusicPaused || musicTracks == null || musicTracks.Length == 0)
             return;
 
         if (!musicSource.isPlaying && CurrentTrack != null)
@@ -122,7 +124,7 @@ public class AudioManager : MonoBehaviour
 
     public void PlayRandomTrack()
     {
-        if (musicTracks == null || musicTracks.Length == 0)
+        if (musicTracks == null || musicTracks.Length == 0 || isMusicPaused)
             return;
 
         AudioClip nextTrack = musicTracks[Random.Range(0, musicTracks.Length)];
@@ -143,16 +145,63 @@ public class AudioManager : MonoBehaviour
         Debug.Log("AudioManager: Now playing " + nextTrack.name);
     }
 
+    public void PauseMusic()
+    {
+        if (musicSource == null || !musicSource.isPlaying)
+            return;
+
+        musicSource.Pause();
+        isMusicPaused = true;
+    }
+
+    public void ResumeMusic()
+    {
+        if (musicSource == null)
+            return;
+
+        isMusicPaused = false;
+
+        if (CurrentTrack != null && musicSource.clip == CurrentTrack)
+        {
+            if (!musicSource.isPlaying)
+                musicSource.UnPause();
+        }
+        else if (CurrentTrack == null)
+        {
+            PlayRandomTrack();
+        }
+    }
+
     public void StopMusic()
     {
+        if (musicSource == null)
+            return;
+
         musicSource.Stop();
         CurrentTrack = null;
+        isMusicPaused = false;
+    }
+
+    public void StopAllAudio()
+    {
+        StopMusic();
+
+        if (sfxSources == null)
+            return;
+
+        foreach (AudioSource source in sfxSources)
+        {
+            if (source != null)
+                source.Stop();
+        }
     }
 
     public void SetMusicVolume(float volume)
     {
         musicVolume = Mathf.Clamp01(volume);
-        musicSource.volume = musicVolume;
+
+        if (musicSource != null)
+            musicSource.volume = musicVolume;
     }
 
     public float GetMusicVolume()
@@ -163,6 +212,9 @@ public class AudioManager : MonoBehaviour
     public void SetSFXVolume(float volume)
     {
         sfxVolume = Mathf.Clamp01(volume);
+
+        if (sfxSources == null)
+            return;
 
         foreach (AudioSource source in sfxSources)
             source.volume = sfxVolume;
@@ -198,6 +250,18 @@ public class AudioManager : MonoBehaviour
 
         lastUsedSourceIndex = (lastUsedSourceIndex + 1) % sfxSources.Length;
         return sfxSources[lastUsedSourceIndex];
+    }
+
+    public void StartNewRunMusic()
+    {
+        if (musicSource == null)
+            return;
+
+        musicSource.Stop();
+        CurrentTrack = null;
+        isMusicPaused = false;
+
+        PlayRandomTrack();
     }
 
     public void PlayShoot() => PlaySFX(shoot);
