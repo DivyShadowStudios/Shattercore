@@ -56,11 +56,7 @@ Anyway. Welcome to Shattercore!
 ![Chest Interaction](Assets/Images/Chest.png)
 
 
-### WOW GIFs SO COOL :0
-
-![Horde_GIF](Assets/Images/horde.gif)
-
-![Chest_Open_GIF](Assets/Images/Chestopen.gif)
+I would add some GIFs too but idk why they aren't working lol
 
 -------------------------------------------------------------------
 
@@ -238,7 +234,7 @@ Want to give Shattercore a try?
 
 ### Download
 
-**[Download Shattercore on itch.io](YOUR_ITCH_IO_LINK)**
+**[Download Shattercore on itch.io](https://divybhawnani.itch.io/shattercore)**
 
 ### Running the game
 
