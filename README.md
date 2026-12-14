@@ -14,7 +14,7 @@
 
 ## What is Shattercore?
 
-Inspired by Dani's Triangle Game, **Shattercore** is my own spin on the concept, with more upgrades, different enemies, bosses and... hexagons because hexagons are cool :p
+Inspired by Dani's Triangle Game, **Shattercore** is my own spin on the concept, with more upgrades, different enemies, hordes and... hexagons because hexagons are cool :p
 
 Shattercore is a top-down dungeon roguelike where you explore procedurally generated floors, fight enemies, collect weapons, discover upgrades, open chests and try to survive increasingly challenging encounters.
 
