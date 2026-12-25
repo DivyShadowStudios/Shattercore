@@ -24,12 +24,14 @@ public class PlayerHealth : MonoBehaviour
     private float lastDamageTime = -Mathf.Infinity;
     private Color originalColor;
     private Coroutine flashCoroutine;
+    private bool isDead;
 
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
     public bool HasPinkHealth => currentHealth > 100f;
     public float DamageReduction => damageReduction;
     public bool IsInvulnerable => Time.time < lastDamageTime + invulnerabilityDuration;
+    public bool IsDead => isDead;
 
     private void Awake()
     {
@@ -44,6 +46,9 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(float damage)
     {
+        if (isDead)
+            return;
+
         PlayerController player = GetComponent<PlayerController>();
 
         if (player != null && player.IsDashInvincible)
@@ -99,7 +104,7 @@ public class PlayerHealth : MonoBehaviour
 
     public void Heal(float amount)
     {
-        if (currentHealth <= 0f || amount <= 0f)
+        if (isDead || amount <= 0f)
             return;
 
         currentHealth = Mathf.Min(currentHealth + amount, maxHealth);
@@ -121,7 +126,7 @@ public class PlayerHealth : MonoBehaviour
 
     public void CollectHeartOfRenewal()
     {
-        if (currentHealth <= 0f)
+        if (isDead)
             return;
 
         if (currentHealth >= 160f)
@@ -134,6 +139,17 @@ public class PlayerHealth : MonoBehaviour
 
     private void Die()
     {
+        if (isDead)
+            return;
+
+        isDead = true;
+
         Debug.Log("Player defeated!");
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayDeath();
+
+        if (GameFlowManager.Instance != null)
+            GameFlowManager.Instance.GameOver();
     }
 }

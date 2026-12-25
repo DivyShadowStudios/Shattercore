@@ -21,6 +21,7 @@ public class RoomTrigger : MonoBehaviour
             Debug.LogWarning("RoomTrigger: No EnemySpawner found in room!");
     }
 
+    
     private void OnTriggerEnter2D(Collider2D other)
     {
         if (!other.CompareTag("Player"))
@@ -32,11 +33,20 @@ public class RoomTrigger : MonoBehaviour
         if (roomController.roomCleared || roomController.roomActive)
             return;
 
-        if (roomController.isFinalRoom && !roomController.isHordeRoom)
-            return;
-
         if (roomController.isChestRoom)
+        {
+            roomController.RevealAdjacentRooms();
             return;
+        }
+
+        if (roomController.isFinalRoom && !roomController.isHordeRoom)
+        {
+            roomController.RevealAdjacentRooms();
+            return;
+        }
+
+        if (roomController.isFinalRoom && roomController.isHordeRoom)
+            roomController.RevealAdjacentRooms();
 
         roomController.EnterRoom();
 

@@ -58,9 +58,14 @@ public class HeartHUD : MonoBehaviour
 
         float health = playerHealth.CurrentHealth;
 
+        // Each 20 HP above 100 converts one heart to pink.
         int pinkCount = Mathf.Clamp(
-            Mathf.FloorToInt((health - 100f) / 20f), 0, 5);
+            Mathf.FloorToInt((health - 100f) / 20f),
+            0,
+            5
+        );
 
+        // Pink hearts occupy slots from the left.
         for (int i = 0; i < 5; i++)
         {
             if (i < pinkCount)
@@ -68,7 +73,8 @@ public class HeartHUD : MonoBehaviour
                 heartImages[i].sprite = fullPinkHeart;
                 continue;
             }
-            
+
+            // The remaining slots represent the 100 HP base layer.
             int redIndex = i - pinkCount;
             float redHealth = Mathf.Min(health, 100f);
             float slotHealth = redHealth - (redIndex * 20f);

@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -6,7 +5,6 @@ public class MainMenuController : MonoBehaviour
 {
     [Header("Panels")]
     [SerializeField] private GameObject characterPanel;
-    [SerializeField] private GameObject settingsPanel;
     [SerializeField] private GameObject aboutPanel;
     [SerializeField] private GameObject confirmationPanel;
 
@@ -26,12 +24,6 @@ public class MainMenuController : MonoBehaviour
         characterPanel.SetActive(true);
     }
 
-    public void OpenSettings()
-    {
-        CloseAllPanels();
-        settingsPanel.SetActive(true);
-    }
-
     public void OpenAbout()
     {
         CloseAllPanels();
@@ -47,7 +39,6 @@ public class MainMenuController : MonoBehaviour
     public void CloseAllPanels()
     {
         characterPanel.SetActive(false);
-        settingsPanel.SetActive(false);
         aboutPanel.SetActive(false);
         confirmationPanel.SetActive(false);
     }

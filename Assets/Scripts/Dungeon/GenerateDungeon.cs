@@ -317,6 +317,8 @@ public class GenerateDungeon : MonoBehaviour
                 continue;
             }
 
+            controller.SetGridPosition(position);
+
             if (isStart)
                 controller.SetStartingRoom();
 
@@ -515,6 +517,14 @@ public class GenerateDungeon : MonoBehaviour
     public Vector2 GetMapWorldPosition(Vector2Int gridPosition)
     {
         return GetWorldPosition(gridPosition);
+    }
+
+    public IReadOnlyCollection<Vector2Int> GetConnectedRooms(Vector2Int position)
+    {
+        if (roomConnections.TryGetValue(position, out HashSet<Vector2Int> connections))
+            return connections;
+
+        return System.Array.Empty<Vector2Int>();
     }
 
     private void UpdateTutorialUI()

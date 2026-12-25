@@ -45,16 +45,25 @@ public class Projectile : MonoBehaviour
         if (hasHit)
             return;
 
-        if (other.CompareTag("Enemy") || other.transform.root.CompareTag("Enemy"))
+        EnemyHealth enemyHealth = other.GetComponentInParent<EnemyHealth>();
+
+        if (enemyHealth != null)
         {
-            EnemyHealth enemyHealth = other.GetComponentInParent<EnemyHealth>();
-
-            if (enemyHealth != null)
-                enemyHealth.TakeDamage(damage);
-
+            enemyHealth.TakeDamage(damage, transform.position);
             DestroyProjectile();
+            return;
         }
-        else if (other.CompareTag("Wall") || other.transform.root.CompareTag("Wall"))
+
+        Crate crate = other.GetComponentInParent<Crate>();
+
+        if (crate != null)
+        {
+            crate.Push(direction);
+            DestroyProjectile();
+            return;
+        }
+
+        if (other.CompareTag("Wall") || other.transform.root.CompareTag("Wall"))
         {
             DestroyProjectile();
         }
@@ -69,11 +78,7 @@ public class Projectile : MonoBehaviour
 
         if (deathParticlesPrefab != null)
         {
-            GameObject particles = Instantiate(
-                deathParticlesPrefab,
-                transform.position,
-                Quaternion.identity
-            );
+            GameObject particles = Instantiate(deathParticlesPrefab, transform.position, Quaternion.identity);
 
             Destroy(particles, 2f);
         }

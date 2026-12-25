@@ -39,6 +39,8 @@ public class RoomController : MonoBehaviour
     private GenerateDungeon dungeon;
     private Coroutine hordeCoroutine;
 
+    private Vector2Int gridPosition;
+
     public int EnemiesAlive => enemiesAlive;
     public int CurrentHordeWave => currentHordeWave;
     public bool HordeEventActive => hordeEventActive;
@@ -47,6 +49,24 @@ public class RoomController : MonoBehaviour
     {
         enemySpawner = GetComponentInChildren<EnemySpawner>();
         dungeon = FindFirstObjectByType<GenerateDungeon>();
+    }
+
+    public void SetGridPosition(Vector2Int position)
+    {
+        gridPosition = position;
+    }
+
+    private void NotifyMinimapRoomCleared()
+    {
+        Minimap minimap = FindFirstObjectByType<Minimap>();
+
+        if (minimap != null)
+            minimap.RevealConnectedRooms(gridPosition);
+    }
+
+    public void RevealAdjacentRooms()
+    {
+        NotifyMinimapRoomCleared();
     }
 
     public void SetConnections(bool north, bool south, bool east, bool west)
@@ -168,6 +188,8 @@ public class RoomController : MonoBehaviour
         roomCleared = true;
         enemiesAlive = 0;
 
+        NotifyMinimapRoomCleared();
+
         if (HordeEventUI.Instance != null)
             HordeEventUI.Instance.HideAll();
 
@@ -255,6 +277,8 @@ public class RoomController : MonoBehaviour
         roomActive = false;
         roomCleared = true;
 
+        NotifyMinimapRoomCleared();
+
         OpenDoors();
 
         Debug.Log("Chest room traps cleared. Doors unlocked.");
@@ -268,6 +292,8 @@ public class RoomController : MonoBehaviour
         enemiesAlive = 0;
         roomActive = false;
         roomCleared = true;
+
+        NotifyMinimapRoomCleared();
 
         OpenDoors();
 

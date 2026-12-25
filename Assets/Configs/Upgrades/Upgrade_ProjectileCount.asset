@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e650a180d7bf6f4389c05404d2e6ad1, type: 3}
+  m_Name: Upgrade_ProjectileCount
+  m_EditorClassIdentifier: 
+  upgradeName: PROJECTILE COUNT
+  description: 
+  icon: {fileID: 1783952764038882737, guid: 25d403d88f176f34aad75b4dae7bd69c, type: 3}
+  upgradeType: 4
+  value: 1
+  isRare: 0

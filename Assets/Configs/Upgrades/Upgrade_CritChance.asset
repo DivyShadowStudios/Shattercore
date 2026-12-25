@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e650a180d7bf6f4389c05404d2e6ad1, type: 3}
+  m_Name: Upgrade_CritChance
+  m_EditorClassIdentifier: 
+  upgradeName: CRIT CHANCE
+  description: 'Increase your crit chance
+
+    go brr brr'
+  icon: {fileID: -1559504590335291915, guid: d3fc67cce8ad6424f8b72bac0529e871, type: 3}
+  upgradeType: 3
+  value: 0.2
+  isRare: 1

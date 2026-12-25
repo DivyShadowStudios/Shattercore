@@ -25,6 +25,8 @@ public class Minimap : MonoBehaviour
 
     private RectTransform playerMarker;
     private readonly List<GameObject> generatedTiles = new();
+    private readonly Dictionary<Vector2Int, Image> mapTiles = new();
+    private readonly HashSet<Vector2Int> revealedPositions = new();
 
     private float mapScale = 1f;
     private Vector2 mapCenter;
@@ -147,11 +149,7 @@ public class Minimap : MonoBehaviour
         float availableWidth = Mathf.Max(1f, mapRoot.rect.width - panelPadding * 2f);
         float availableHeight = Mathf.Max(1f, mapRoot.rect.height - panelPadding * 2f);
 
-        mapScale = Mathf.Min(
-            1f,
-            availableWidth / mapWidth,
-            availableHeight / mapHeight
-        );
+        mapScale = Mathf.Min(1f, availableWidth / mapWidth, availableHeight / mapHeight);
 
         mapScale = Mathf.Max(0.05f, mapScale);
 
@@ -172,16 +170,15 @@ public class Minimap : MonoBehaviour
         }
 
         CreatePlayerMarker();
+
+        RevealConnectedRooms(dungeon.StartPosition);
+
         UpdatePlayerMarker();
     }
 
     private void CreateTile(Vector2Int gridPosition, Color color)
     {
-        GameObject tile = new GameObject(
-            "MapTile_" + gridPosition,
-            typeof(RectTransform),
-            typeof(Image)
-        );
+        GameObject tile = new GameObject("MapTile_" + gridPosition, typeof(RectTransform), typeof(Image));
 
         tile.transform.SetParent(mapRoot, false);
         generatedTiles.Add(tile);
@@ -198,15 +195,44 @@ public class Minimap : MonoBehaviour
         Image image = tile.GetComponent<Image>();
         image.color = color;
         image.raycastTarget = false;
+        image.enabled = false;
+
+        mapTiles.Add(gridPosition, image);
+    }
+
+    public void RevealConnectedRooms(Vector2Int roomPosition)
+    {
+        if (dungeon == null || mapTiles.Count == 0)
+            return;
+
+        RevealTile(roomPosition);
+
+        IReadOnlyCollection<Vector2Int> connections =
+            dungeon.GetConnectedRooms(roomPosition);
+
+        foreach (Vector2Int connectedRoom in connections)
+        {
+            RevealTile(connectedRoom);
+
+            Vector2Int corridorPosition =
+                (roomPosition + connectedRoom) / 2;
+
+            RevealTile(corridorPosition);
+        }
+    }
+
+    private void RevealTile(Vector2Int position)
+    {
+        if (!revealedPositions.Add(position))
+            return;
+
+        if (mapTiles.TryGetValue(position, out Image image))
+            image.enabled = true;
     }
 
     private void CreatePlayerMarker()
     {
-        GameObject marker = new GameObject(
-            "PlayerMarker",
-            typeof(RectTransform),
-            typeof(Image)
-        );
+        GameObject marker = new GameObject("PlayerMarker", typeof(RectTransform), typeof(Image));
 
         marker.transform.SetParent(mapRoot, false);
         generatedTiles.Add(marker);
@@ -236,10 +262,7 @@ public class Minimap : MonoBehaviour
         if (playerMarker == null || player == null || dungeon == null)
             return;
 
-        float spacing = Vector2.Distance(
-            dungeon.GetMapWorldPosition(Vector2Int.zero),
-            dungeon.GetMapWorldPosition(Vector2Int.right)
-        );
+        float spacing = Vector2.Distance(dungeon.GetMapWorldPosition(Vector2Int.zero), dungeon.GetMapWorldPosition(Vector2Int.right));
 
         if (spacing <= 0f)
             return;
@@ -258,6 +281,8 @@ public class Minimap : MonoBehaviour
         }
 
         generatedTiles.Clear();
+        mapTiles.Clear();
+        revealedPositions.Clear();
         playerMarker = null;
     }
 }
